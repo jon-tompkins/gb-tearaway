@@ -16,7 +16,8 @@ export function freeEditionAccess(env: Env = process.env): { ok: true } | { ok: 
 }
 
 /**
- * CAN-SPAM physical address. Empty means refuse to send (callers log and skip).
+ * CAN-SPAM physical address when one is configured.
+ * Empty is allowed: mail still sends, and the footer omits the address line.
  */
 export function freeMailingAddress(env: Env = process.env): string {
   return (env.FREE_EDITION_MAILING_ADDRESS ?? "").trim();

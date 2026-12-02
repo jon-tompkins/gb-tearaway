@@ -60,7 +60,7 @@ export function AdminFree({
       <div className={`rounded-xl border px-4 py-3 text-sm ${envOn ? "border-rule bg-paper" : "border-stamp bg-stamp/10"}`}>
         <p><strong>Env kill switch:</strong> {envOn ? "FREE_EDITIONS_ENABLED is on." : "FREE_EDITIONS_ENABLED is off. Nothing runs, even if the toggle below is on."}</p>
         <p className="mt-1"><strong>Admin toggle:</strong> {settings.enabled ? "on" : "off"}.{envOn && settings.enabled ? " Signup and sending are allowed." : " Signup and sending are stopped."}</p>
-        <p className="mt-1"><strong>Mailing address in use:</strong> {resolved || "empty in settings and in FREE_EDITION_MAILING_ADDRESS. Sending is refused."}</p>
+        <p className="mt-1"><strong>Mailing address in use:</strong> {resolved || "none yet. Emails send without an address line until you add one."}</p>
       </div>
 
       <label className="flex items-center gap-2 text-sm font-semibold">
@@ -69,8 +69,9 @@ export function AdminFree({
       </label>
 
       <label className="field">
-        <span>CAN-SPAM mailing address</span>
+        <span>CAN-SPAM mailing address (optional)</span>
         <textarea value={settings.mailingAddress} onChange={(e) => setSettings({ ...settings, mailingAddress: e.target.value })} rows={2} placeholder="Falls back to FREE_EDITION_MAILING_ADDRESS" />
+        <span className="text-sm font-normal text-ink-soft">Adding one is recommended before wider launch.</span>
       </label>
       <label className="field">
         <span>Upgrade footer</span>

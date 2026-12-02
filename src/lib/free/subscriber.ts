@@ -38,7 +38,7 @@ export interface FreeSendJob {
 }
 
 export interface FreeSendPlan {
-  outcome: "disabled" | "no-address" | "ok";
+  outcome: "disabled" | "ok";
   jobs: FreeSendJob[];
   /** Confirmed subscribers whose local send hour has passed. Zero when the flag is off. */
   dueCount: number;
@@ -68,12 +68,11 @@ export function claimIsStale(at: string | undefined, nowMs: number, staleMs: num
 
 /**
  * Who would get a free edition on this cron tick.
- * Flag off → no jobs. Missing mailing address → no jobs (dueCount still reports
- * how many we refused). Already sent today, or an existing claim, → skipped.
+ * Flag off → no jobs. Already sent today, or an existing claim, → skipped.
+ * A missing mailing address does not skip anyone.
  */
 export function planFreeSends(args: {
   enabled: boolean;
-  mailingAddress: string;
   now: Date;
   editions: readonly FreeEdition[];
   subscribers: readonly FreeSubscriber[];
@@ -104,7 +103,6 @@ export function planFreeSends(args: {
       claimKey,
     });
   }
-  if (!args.mailingAddress.trim()) return { outcome: "no-address", jobs: [], dueCount };
   return { outcome: "ok", jobs, dueCount };
 }
 
