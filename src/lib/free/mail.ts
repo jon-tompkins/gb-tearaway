@@ -10,14 +10,16 @@ const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 function footer(opts: { address: string; unsubUrl: string; switchUrl: string }): string {
+  const addressLine = opts.address.trim()
+    ? `<br/>\n      ${esc(opts.address).replace(/\n/g, "<br/>")}`
+    : "";
   return `<tr><td style="padding-top:22px;font-size:12px;line-height:1.5;color:#5c564c">
       <a href="${esc(opts.switchUrl)}" style="color:#1c1915">Switch edition</a>
       &nbsp;·&nbsp;
       <a href="${esc(opts.unsubUrl)}" style="color:#1c1915">Unsubscribe</a>
     </td></tr>
     <tr><td style="padding-top:14px;font-size:11px;line-height:1.45;color:#8a7d63">
-      You are receiving this because you asked for a free daily page from Back of the Box.<br/>
-      ${esc(opts.address).replace(/\n/g, "<br/>")}
+      You are receiving this because you asked for a free daily page from Back of the Box.${addressLine}
     </td></tr>`;
 }
 
@@ -55,7 +57,7 @@ function listHeaders(listUnsub: string): Record<string, string> {
   };
 }
 
-/** Confirmation mail. Refuses when the mailing address or the flag's caller already bailed. */
+/** Confirmation mail. A missing mailing address still sends; the footer omits that line. */
 export async function sendFreeConfirmEmail(opts: {
   subscriber: FreeSubscriber;
   edition: FreeEdition;
@@ -63,12 +65,10 @@ export async function sendFreeConfirmEmail(opts: {
   upgradeText?: string;
   address?: string;
   now?: number;
+  /** Defaults to Resend. */
+  mailer?: typeof sendEmail;
 }): Promise<boolean> {
   const address = (opts.address ?? freeMailingAddress()).trim();
-  if (!address) {
-    console.error("[free-editions] FREE_EDITION_MAILING_ADDRESS is empty; refusing confirmation email");
-    return false;
-  }
   const now = opts.now ?? Date.now();
   const site = siteOrigin();
   const token = mintFreeToken("confirm", { s: opts.subscriber.id, e: opts.edition.id }, opts.secret, now);
@@ -86,7 +86,7 @@ export async function sendFreeConfirmEmail(opts: {
         <tr><td style="padding-top:16px;font-size:14px;line-height:1.5"><a href="${esc(upgrade)}" style="color:#1c1915">${esc(opts.upgradeText || FREE_UPGRADE_TEXT)}</a></td></tr>
         ${footer({ address, unsubUrl, switchUrl })}
       `);
-  return sendEmail({
+  return (opts.mailer ?? sendEmail)({
     to: opts.subscriber.email,
     subject: "Confirm your free Back of the Box",
     html,
@@ -94,7 +94,7 @@ export async function sendFreeConfirmEmail(opts: {
   });
 }
 
-/** The daily edition. Caller has already checked the flag, the address, and the PDF. */
+/** The daily edition. Caller has already checked the flag and the PDF. */
 export async function sendFreeDailyEmail(opts: {
   subscriber: FreeSubscriber;
   edition: FreeEdition;
@@ -104,6 +104,8 @@ export async function sendFreeDailyEmail(opts: {
   address: string;
   upgradeText?: string;
   now?: number;
+  /** Defaults to Resend. */
+  mailer?: typeof sendEmail;
 }): Promise<boolean> {
   const now = opts.now ?? Date.now();
   const site = siteOrigin();
@@ -124,7 +126,7 @@ export async function sendFreeDailyEmail(opts: {
         ${footer({ address: opts.address, unsubUrl, switchUrl })}
       `);
   const file = `back-of-the-box-${opts.edition.id}-${opts.date}.pdf`;
-  return sendEmail({
+  return (opts.mailer ?? sendEmail)({
     to: opts.subscriber.email,
     subject: `Today's Back of the Box — ${weekday}`,
     html,

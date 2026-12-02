@@ -39,20 +39,19 @@ test("the env kill switch overrides the admin toggle", () => {
   assert.equal(freeEditionsActive(true, { FREE_EDITIONS_ENABLED: "1" }), true);
 });
 
-test("the mailing address falls back to the env var and refuses when both are empty", () => {
+test("the mailing address falls back to the env var and stays optional when both are empty", () => {
   const defaults = defaultFreeAdminSettings();
   assert.equal(effectiveMailingAddress(defaults, {}), "");
   assert.equal(effectiveMailingAddress(defaults, { FREE_EDITION_MAILING_ADDRESS: "1 Env Street" }), "1 Env Street");
   assert.equal(effectiveMailingAddress({ mailingAddress: "  2 Saved Ave  " }, {}), "2 Saved Ave");
-  const blocked = planFreeSends({
+  const planned = planFreeSends({
     enabled: true,
-    mailingAddress: effectiveMailingAddress(defaults, {}),
     now: DUE,
     editions: defaults.editions,
     subscribers: [sub()],
   });
-  assert.equal(blocked.outcome, "no-address");
-  assert.equal(blocked.jobs.length, 0);
+  assert.equal(planned.outcome, "ok");
+  assert.equal(planned.jobs.length, 1);
 });
 
 test("saved settings start from the code edition list", () => {
@@ -134,7 +133,6 @@ test("editing the send time does not send twice, and an earlier hour is not due 
   const edition = { ...editionById("generic-4-6")!, sendHour: 9, sendMinute: 30 };
   const tooEarly = planFreeSends({
     enabled: true,
-    mailingAddress: "1 Main",
     now: DUE,
     editions: [edition],
     subscribers: [sub()],
@@ -143,7 +141,6 @@ test("editing the send time does not send twice, and an earlier hour is not due 
   const later = new Date("2026-11-20T15:00:00.000Z");
   const due = planFreeSends({
     enabled: true,
-    mailingAddress: "1 Main",
     now: later,
     editions: [edition],
     subscribers: [sub()],
@@ -151,7 +148,6 @@ test("editing the send time does not send twice, and an earlier hour is not due 
   assert.equal(due.jobs.length, 1);
   const again = planFreeSends({
     enabled: true,
-    mailingAddress: "1 Main",
     now: later,
     editions: [edition],
     subscribers: [sub({ lastSentDate: "2026-11-20" })],
@@ -168,7 +164,6 @@ test("archiving an edition stops mail and keeps the subscriber record", () => {
   const subscriber = sub();
   const plan = planFreeSends({
     enabled: true,
-    mailingAddress: "1 Main",
     now: DUE,
     editions: archived.editions,
     subscribers: [subscriber],

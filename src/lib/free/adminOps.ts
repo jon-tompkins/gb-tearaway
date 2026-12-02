@@ -6,6 +6,7 @@ import { deletePayload, loadPayload, savePayload } from "../persist";
 import { freePdfCacheKey, type FreeSubscriber } from "./subscriber";
 import { listSubscribers } from "./repo";
 import { renderFreeEditionPdf } from "./render";
+import { sendEmail } from "../email";
 import { sendFreeConfirmEmail, sendFreeDailyEmail } from "./mail";
 import { freeTokenSecret } from "./tokens";
 import { singleTestRecipient } from "./settings";
@@ -113,13 +114,16 @@ export async function sendAdminTest(opts: {
   edition: FreeEdition;
   upgradeText: string;
   address: string;
+  /** Defaults to Resend. */
+  mailer?: typeof sendEmail;
+  /** Defaults to the 30-second / 20-a-day budget. */
+  reserve?: () => Promise<{ ok: true } | { ok: false; error: string }>;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   const recipient = singleTestRecipient(opts.to);
   if (!recipient.ok) return recipient;
   const secret = freeTokenSecret();
   if (!secret) return { ok: false, error: "No token secret is set, so a test email cannot be signed." };
-  if (!opts.address.trim()) return { ok: false, error: "Add a mailing address before sending. The env var is empty too." };
-  const reserved = await reserveAdminTestSend();
+  const reserved = opts.reserve ? await opts.reserve() : await reserveAdminTestSend();
   if (!reserved.ok) return reserved;
   const subscriber = {
     id: "fs_admin_test",
@@ -129,7 +133,14 @@ export async function sendAdminTest(opts: {
     createdAt: new Date().toISOString(),
   };
   if (opts.kind === "confirm") {
-    const ok = await sendFreeConfirmEmail({ subscriber, edition: opts.edition, secret, upgradeText: opts.upgradeText, address: opts.address });
+    const ok = await sendFreeConfirmEmail({
+      subscriber,
+      edition: opts.edition,
+      secret,
+      upgradeText: opts.upgradeText,
+      address: opts.address,
+      mailer: opts.mailer,
+    });
     return ok ? { ok: true } : { ok: false, error: "The email provider rejected the test." };
   }
   const today = dateISOInZone(opts.edition.timezone);
@@ -141,8 +152,9 @@ export async function sendAdminTest(opts: {
     date: today,
     pdf,
     secret,
-    address: opts.address || "Test address",
+    address: opts.address,
     upgradeText: opts.upgradeText,
+    mailer: opts.mailer,
   });
   return ok ? { ok: true } : { ok: false, error: "The email provider rejected the test." };
 }

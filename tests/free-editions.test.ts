@@ -34,7 +34,6 @@ import { CONFIRM_TTL_MS, LINK_TTL_MS, mintFreeToken, verifyFreeToken } from "../
 const SECRET = "test-secret";
 const DUE = new Date("2026-11-20T11:00:00.000Z");
 const NOT_DUE = new Date("2026-11-20T10:59:00.000Z");
-const ADDRESS = "100 Main Street, Brooklyn, NY 11201";
 
 function addDays(iso: string, days: number): string {
   const [y, m, d] = iso.split("-").map(Number);
@@ -71,7 +70,6 @@ test("free editions stay off unless the flag is explicitly on", () => {
 test("flag off plans no free sends, even when subscribers are due", () => {
   const plan = planFreeSends({
     enabled: false,
-    mailingAddress: ADDRESS,
     now: DUE,
     editions: FREE_EDITIONS,
     subscribers: [sub()],
@@ -82,25 +80,23 @@ test("flag off plans no free sends, even when subscribers are due", () => {
   assert.equal(rejectSignup({ enabled: false, email: "a@b.co", editionLive: true }), "off");
 });
 
-test("an empty mailing address refuses the send", () => {
+test("an empty mailing address still plans the send", () => {
   assert.equal(freeMailingAddress({}), "");
   assert.equal(freeMailingAddress({ FREE_EDITION_MAILING_ADDRESS: "  " }), "");
   const plan = planFreeSends({
     enabled: true,
-    mailingAddress: "   ",
     now: DUE,
     editions: FREE_EDITIONS,
     subscribers: [sub(), sub({ id: "fs_2", editionId: "nyc-4-6" })],
   });
-  assert.equal(plan.outcome, "no-address");
-  assert.equal(plan.jobs.length, 0);
+  assert.equal(plan.outcome, "ok");
+  assert.equal(plan.jobs.length, 2);
   assert.equal(plan.dueCount, 2);
 });
 
 test("delivery is 6:00 in the edition timezone and once per subscriber per day", () => {
   const early = planFreeSends({
     enabled: true,
-    mailingAddress: ADDRESS,
     now: NOT_DUE,
     editions: FREE_EDITIONS,
     subscribers: [sub()],
@@ -109,7 +105,6 @@ test("delivery is 6:00 in the edition timezone and once per subscriber per day",
 
   const due = planFreeSends({
     enabled: true,
-    mailingAddress: ADDRESS,
     now: DUE,
     editions: FREE_EDITIONS,
     subscribers: [sub(), sub({ id: "fs_nyc", editionId: "nyc-4-6" })],
@@ -123,7 +118,6 @@ test("delivery is 6:00 in the edition timezone and once per subscriber per day",
 
   const again = planFreeSends({
     enabled: true,
-    mailingAddress: ADDRESS,
     now: DUE,
     editions: FREE_EDITIONS,
     subscribers: [sub({ lastSentDate: "2026-11-20" })],
@@ -133,7 +127,6 @@ test("delivery is 6:00 in the edition timezone and once per subscriber per day",
 
   const claimed = planFreeSends({
     enabled: true,
-    mailingAddress: ADDRESS,
     now: DUE,
     editions: FREE_EDITIONS,
     subscribers: [sub()],
@@ -146,7 +139,6 @@ test("a not-yet-live city edition is not delivered", () => {
   const afternoon = new Date("2026-11-20T14:00:00.000Z");
   const hidden = planFreeSends({
     enabled: true,
-    mailingAddress: ADDRESS,
     now: afternoon,
     editions: FREE_EDITIONS,
     subscribers: [sub({ id: "fs_la", editionId: "la-4-6" })],
@@ -156,7 +148,6 @@ test("a not-yet-live city edition is not delivered", () => {
   const launched = FREE_EDITIONS.map((e) => (e.id === "la-4-6" ? { ...e, live: true } : e));
   const shown = planFreeSends({
     enabled: true,
-    mailingAddress: ADDRESS,
     now: afternoon,
     editions: launched,
     subscribers: [sub({ id: "fs_la", editionId: "la-4-6" })],
@@ -175,7 +166,6 @@ test("upgrade pauses the free edition unless the parent keeps it", () => {
 
   const stopped = planFreeSends({
     enabled: true,
-    mailingAddress: ADDRESS,
     now: DUE,
     editions: FREE_EDITIONS,
     subscribers: [paused.subscriber],
@@ -188,7 +178,6 @@ test("upgrade pauses the free edition unless the parent keeps it", () => {
   assert.equal(applyUpgradeStop(kept, "trial", at).changed, false);
   const still = planFreeSends({
     enabled: true,
-    mailingAddress: ADDRESS,
     now: DUE,
     editions: FREE_EDITIONS,
     subscribers: [kept],
@@ -208,7 +197,6 @@ test("unsubscribe stops delivery and a second click does not log again", () => {
   assert.equal(applyUnsubscribe(first.subscriber, at).log, false);
   const plan = planFreeSends({
     enabled: true,
-    mailingAddress: ADDRESS,
     now: DUE,
     editions: FREE_EDITIONS,
     subscribers: [first.subscriber, sub({ id: "fs_pending", status: "pending" })],

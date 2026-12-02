@@ -11,7 +11,7 @@ const SEND_STALE_MS = 10 * 60_000;
 
 export interface FreeDispatchReport {
   enabled: boolean;
-  outcome: "disabled" | "no-address" | "ok" | "error";
+  outcome: "disabled" | "ok" | "error";
   sent: number;
   failed: number;
   skipped: number;
@@ -32,14 +32,6 @@ export async function sendOneFreeSubscriber(subscriberId: string, now = new Date
   const runtime = await freeRuntime();
   if (!runtime.active) return { status: "skipped", reason: "free editions disabled" };
   const address = runtime.address;
-  if (!address) {
-    console.error("[free-editions] FREE_EDITION_MAILING_ADDRESS is empty; refusing to send");
-    await alertFreeFailure(
-      "no-mailing-address",
-      "FREE_EDITION_MAILING_ADDRESS is empty. Refused to send a free edition.",
-    );
-    return { status: "skipped", reason: "no mailing address" };
-  }
   const secret = freeTokenSecret();
   if (!secret) {
     console.error("[free-editions] no token secret; refusing to send");
@@ -53,7 +45,6 @@ export async function sendOneFreeSubscriber(subscriberId: string, now = new Date
 
   const plan = planFreeSends({
     enabled: true,
-    mailingAddress: address,
     now,
     editions: [edition],
     subscribers: [sub],
@@ -104,7 +95,6 @@ export async function dispatchFreeEditions(opts: {
   if (!runtime.active) {
     return { enabled: false, outcome: "disabled", sent: 0, failed: 0, skipped: 0, deferred: 0, errors: [] };
   }
-  const address = runtime.address;
   let subscribers: FreeSubscriberList;
   try {
     subscribers = await listSubscribers();
@@ -116,20 +106,10 @@ export async function dispatchFreeEditions(opts: {
   }
   const plan = planFreeSends({
     enabled: true,
-    mailingAddress: address,
     now,
     editions: runtime.editions,
     subscribers,
   });
-  if (plan.outcome === "no-address") {
-    if (plan.dueCount > 0) {
-      await alertFreeFailure(
-        "no-mailing-address",
-        `FREE_EDITION_MAILING_ADDRESS is empty. Refused to send ${plan.dueCount} free edition email(s).`,
-      );
-    }
-    return { enabled: true, outcome: "no-address", sent: 0, failed: 0, skipped: plan.dueCount, deferred: 0, errors: ["no mailing address"] };
-  }
 
   const report: FreeDispatchReport = {
     enabled: true,

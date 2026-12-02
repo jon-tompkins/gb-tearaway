@@ -7,7 +7,7 @@ import type { ModuleId } from "../types";
 export interface FreeAdminSettings {
   /** Used only when FREE_EDITIONS_ENABLED is on. Default true, matching the code. */
   enabled: boolean;
-  /** Empty falls back to FREE_EDITION_MAILING_ADDRESS. */
+  /** Optional. Empty falls back to FREE_EDITION_MAILING_ADDRESS. Both empty omits the footer line. */
   mailingAddress: string;
   upgradeText: string;
   editions: FreeEdition[];

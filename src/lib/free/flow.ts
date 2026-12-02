@@ -21,13 +21,7 @@ export async function startFreeSignup(emailRaw: string, edition: FreeEdition): P
 > {
   const runtime = await freeRuntime();
   if (!runtime.active) return { ok: false, status: 404, error: "not found" };
-  const address = runtime.address;
   const secret = freeTokenSecret();
-  if (!address) {
-    console.error("[free-editions] FREE_EDITION_MAILING_ADDRESS is empty; refusing to send");
-    await alertFreeFailure("no-mailing-address", "FREE_EDITION_MAILING_ADDRESS is empty. Refused to email a free-edition confirmation.");
-    return { ok: false, status: 503, error: "Free editions aren't sending yet." };
-  }
   if (!secret) {
     console.error("[free-editions] no token secret (set FREE_EDITION_TOKEN_SECRET, AUTH_SECRET, or CRON_SECRET)");
     await alertFreeFailure("no-token-secret", "No FREE_EDITION_TOKEN_SECRET, AUTH_SECRET, or CRON_SECRET. Refused to email a confirmation.");
