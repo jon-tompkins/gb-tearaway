@@ -8,7 +8,8 @@ import { getHiddenModules } from "@/lib/visibility";
 import { FAQ } from "@/lib/faq";
 import { PLANS } from "@/lib/plans";
 import { AGE_BANDS } from "@/lib/types";
-import { freeEditionGate } from "@/lib/free/runtime";
+import { freeEditionGate, publicEditions } from "@/lib/free/runtime";
+import { FreeSignupInline } from "@/app/free/FreeSignupInline";
 import { moduleExample, type ModuleExample } from "@/lib/moduleExample";
 
 function safeExample(id: Parameters<typeof moduleExample>[0]): ModuleExample | null {
@@ -81,6 +82,19 @@ const STEPS = [
 export default async function HomePage() {
   // The free-edition flag is read per request, so turning it on does not wait on the ISR cache.
   await connection();
+  const freeGate = await freeEditionGate();
+  const freeChoices = freeGate.ok
+    ? publicEditions(freeGate.runtime.editions).map((e) => ({
+        id: e.id,
+        ageKey: e.ageKey,
+        ageLabel: e.ageLabel,
+        levelLabel: e.levelLabel,
+        city: e.weatherCity ?? null,
+        label: e.label,
+        sendHour: e.sendHour,
+        timezone: e.timezone,
+      }))
+    : [];
   const hidden = new Set<string>(await getHiddenModules().catch(() => []));
   const visible = MODULE_CATALOG.filter((m) => !hidden.has(m.id));
   const starter = STARTER_MODULE_IDS.map((id) => visible.find((m) => m.id === id)).filter((m): m is ModuleMeta => !!m);
@@ -117,13 +131,7 @@ export default async function HomePage() {
                 See Modules
               </Link>
             </div>
-            {(await freeEditionGate()).ok ? (
-              <p className="mt-4 text-sm text-ink-soft">
-                <Link href="/free" className="font-semibold text-ink underline decoration-stamp/60 underline-offset-4 hover:decoration-stamp">
-                  Or get a free daily page by email
-                </Link>
-              </p>
-            ) : null}
+            {freeGate.ok ? <FreeSignupInline editions={freeChoices} /> : null}
             <div className="mt-5">
               <p className="text-sm font-semibold text-ink">Try one first. Download today’s sample page (PDF), no sign-in:</p>
               <div className="mt-2 flex flex-wrap gap-2">
