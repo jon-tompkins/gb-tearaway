@@ -8,6 +8,7 @@ import { getHiddenModules } from "@/lib/visibility";
 import { FAQ } from "@/lib/faq";
 import { PLANS } from "@/lib/plans";
 import { AGE_BANDS } from "@/lib/types";
+import { SampleDownload } from "@/components/SampleDownload";
 import { freeEditionGate, publicEditions } from "@/lib/free/runtime";
 import { FreeSignupInline } from "@/app/free/FreeSignupInline";
 import { moduleExample, type ModuleExample } from "@/lib/moduleExample";
@@ -134,17 +135,7 @@ export default async function HomePage() {
             {freeGate.ok ? <FreeSignupInline editions={freeChoices} /> : null}
             <div className="mt-5">
               <p className="text-sm font-semibold text-ink">Try one first. Download today’s sample page (PDF), no sign-in:</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {AGE_BANDS.map((b) => (
-                  <a
-                    key={b.id}
-                    href={`/api/sample/${b.id}`}
-                    className="rounded-full border border-rule bg-paper px-4 py-1.5 text-sm font-semibold text-ink transition hover:border-ink/40"
-                  >
-                    {b.label} (ages {b.ages}) ↓
-                  </a>
-                ))}
-              </div>
+              <SampleDownload bands={AGE_BANDS} />
             </div>
           </div>
 
