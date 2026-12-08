@@ -36,20 +36,6 @@ export function bandFromDifficulty(d: number): AgeBand {
   return "10-12";
 }
 
-/** Modules whose puzzle difficulty can be tuned per dispatch. */
-export const DIFFICULTY_MODULES: ReadonlySet<ModuleId> = new Set<ModuleId>([
-  "maze",
-  "sudoku",
-  "wordfind",
-  "dots",
-  "colorbynumber",
-  "sequence",
-]);
-
-export function isDifficultyModule(id: ModuleId): boolean {
-  return DIFFICULTY_MODULES.has(id);
-}
-
 /** Maze grid grows smoothly with difficulty (continuous with the old bands). */
 export function mazeSizeForDifficulty(d: number): { cols: number; rows: number } {
   const x = clampDifficulty(d);

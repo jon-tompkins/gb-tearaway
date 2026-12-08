@@ -421,8 +421,6 @@ export const STRIP_WIDTH_PX = 384;
 /** Letter preview width — readable page, not full 203dpi. */
 export const LETTER_WIDTH_PX = 612;
 export const STRIP_DPI = 203;
-/** @deprecated Slot count is fixed by paperSize (4 or 7). */
-export const MIN_SLOTS = 1;
 export const MAX_SLOTS = 7;
 
 /** Difficulty tiers. `ages` is only a suggestion, never a requirement. */

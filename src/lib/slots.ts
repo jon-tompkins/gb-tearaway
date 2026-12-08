@@ -224,16 +224,6 @@ export function ensureKidSlots(kid: KidProfile): KidProfile {
   };
 }
 
-/** Default demo slots: mix of single, in_order, and random for the sample kid. */
-export function demoSlotsStrip58(): ModuleSlot[] {
-  return [
-    { id: "slot-0", moduleIds: ["word"], mode: "single", cursor: 0 },
-    { id: "slot-1", moduleIds: ["joke", "riddle"], mode: "in_order", cursor: 0 },
-    { id: "slot-2", moduleIds: ["riddle", "scramble", "poem"], mode: "random", cursor: 0 },
-    { id: "slot-3", moduleIds: ["maze", "spanish"], mode: "in_order", cursor: 0 },
-  ];
-}
-
 /**
  * Pack one module per card, each card sized to the module's natural footprint,
  * filling columns greedily without exceeding a column's 8-unit capacity.

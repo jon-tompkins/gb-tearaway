@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { cronAuthorized } from "@/lib/cronAuth";
 import { feedSource, getDailyNews, headlinesFor } from "@/lib/news/daily";
 import { rewriteKidSafe, DEFAULT_NEWS_CONFIG, type NewsConfig } from "@/lib/news/rewrite";
 import { NEWS_FEEDS } from "@/lib/news/sources";
@@ -9,12 +10,7 @@ export const dynamic = "force-dynamic";
 // Each feed: pick stories, fetch the articles, write them — about a minute.
 export const maxDuration = 300;
 
-function authorized(req: Request): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return true;
-  if (req.headers.get("authorization") === `Bearer ${secret}`) return true;
-  return new URL(req.url).searchParams.get("secret") === secret;
-}
+const authorized = cronAuthorized;
 
 /**
  * News warm-up — run hourly, ahead of the delivery cron. Generates today's

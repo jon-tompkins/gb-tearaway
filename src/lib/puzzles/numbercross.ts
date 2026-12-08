@@ -21,7 +21,8 @@ const doubleIt: Gen = (r) => { const k = int(r, 5, 40); return { n: k * 2, clue:
 const halfIt: Gen = (r) => { const n = int(r, 10, 60); return { n, clue: `Half of ${n * 2}` }; };
 const legs: Gen = (r) => { const k = int(r, 2, 9); return { n: k * 8, clue: `Legs on ${k} spiders` }; };
 const eggs: Gen = (r) => { const k = int(r, 1, 9); return { n: k * 12, clue: `Eggs in ${k === 1 ? "a" : k} dozen`.replace("1 dozen", "a dozen") }; };
-const skip: Gen = (r) => { const s = pick(r, [5, 10]); const st = int(r, 2, 4); return { n: s * (st + 1), clue: `${s}, ${s * 2}${st > 1 ? `, ${s * 3}` : ""}, … what comes ${st > 1 ? "4th" : "3rd"}?`.replace("what comes 4th", "4th").replace("what comes 3rd", "3rd") }; };
+// Show `st` terms of a skip-count and ask for the next one.
+const skip: Gen = (r) => { const s = pick(r, [5, 10]); const st = int(r, 2, 4); const shown = Array.from({ length: st }, (_, i) => s * (i + 1)).join(", "); return { n: s * (st + 1), clue: `${shown}, … next?` }; };
 const times: Gen = (r) => { const a = int(r, 3, 12), b = int(r, 3, 12); return { n: a * b, clue: `${a} × ${b}` }; };
 const addBig: Gen = (r) => { const a = int(r, 20, 79), b = int(r, 15, 60); return { n: a + b, clue: `${a} + ${b}` }; };
 const subBig: Gen = (r) => { const b = int(r, 15, 60), n = int(r, 12, 70); return { n, clue: `${n + b} − ${b}` }; };
@@ -81,7 +82,7 @@ export function buildNumberCross(rng: RNG, band: AgeBand, card: "half" | "full" 
   const maxDigits = band === "4-6" ? 2 : band === "7-9" ? 3 : 4;
   let best: CrosswordData | null = null;
   for (let t = 0; t < 8; t++) {
-    const cw = buildCrossword(rng, "Numbers", pool(band, rng, maxDigits), { target, maxSize, attempts: 300 });
+    const cw = buildCrossword(rng, "Numbers", pool(band, rng, maxDigits), { target, maxSize, attempts: 80 });
     if (cw && (!best || cw.words.length > best.words.length)) best = cw;
     if (best && best.words.length >= target) break;
   }

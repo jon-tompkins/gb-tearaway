@@ -1,4 +1,4 @@
-import type { ModuleCategoryId, ModuleId, ModuleSlot, SlotSize } from "./types";
+import type { ModuleCategoryId, ModuleId, SlotSize } from "./types";
 
 export interface ModuleMeta {
   id: ModuleId;
@@ -159,104 +159,6 @@ export function moduleSize(id: ModuleId): SlotSize {
   return MODULE_CATALOG.find((m) => m.id === id)?.size ?? "full";
 }
 
-export interface Template {
-  id: string;
-  name: string;
-  blurb: string;
-  slots: { moduleIds: ModuleId[]; size: SlotSize }[];
-}
-
-/** A few ready-made layouts (each fills two columns of 4 units). */
-export const TEMPLATES: Template[] = [
-  {
-    id: "news-day",
-    name: "News Day",
-    blurb: "Big news column + weather, word, joke",
-    slots: [
-      { moduleIds: ["news_world"], size: "double" },
-      { moduleIds: ["weather"], size: "full" },
-      { moduleIds: ["word"], size: "half" },
-      { moduleIds: ["joke"], size: "half" },
-    ],
-  },
-  {
-    id: "puzzle-morning",
-    name: "Puzzle Morning",
-    blurb: "Maze + word find, word, fact, riddle",
-    slots: [
-      { moduleIds: ["maze"], size: "full" },
-      { moduleIds: ["wordfind"], size: "full" },
-      { moduleIds: ["word"], size: "half" },
-      { moduleIds: ["fact"], size: "half" },
-      { moduleIds: ["joke"], size: "half" },
-      { moduleIds: ["riddle"], size: "half" },
-    ],
-  },
-  {
-    id: "classic",
-    name: "Classic",
-    blurb: "Weather + maze, and four quick bites",
-    slots: [
-      { moduleIds: ["weather"], size: "full" },
-      { moduleIds: ["maze"], size: "full" },
-      { moduleIds: ["word"], size: "half" },
-      { moduleIds: ["joke"], size: "half" },
-      { moduleIds: ["fact"], size: "half" },
-      { moduleIds: ["history"], size: "half" },
-    ],
-  },
-  {
-    id: "explorer",
-    name: "Explorer",
-    blurb: "News + fun fact | maze + spanish + scramble",
-    slots: [
-      { moduleIds: ["news_national"], size: "double" },
-      { moduleIds: ["maze"], size: "full" },
-      { moduleIds: ["spanish"], size: "half" },
-      { moduleIds: ["scramble"], size: "half" },
-    ],
-  },
-];
-
-/** Build ModuleSlots from a template (for applying in the editor). */
-export function templateToSlots(t: Template): ModuleSlot[] {
-  // Greedily balance a template's cards across the two print columns by
-  // ½-slot units (half=1, full=2, double=4) so Letter sheets fill both sides.
-  let uA = 0;
-  let uB = 0;
-  return t.slots.map((s, i) => {
-    const size = moduleSize(s.moduleIds[0]);
-    const u = size === "double" ? 4 : size === "half" ? 1 : 2;
-    const column = uA <= uB ? 0 : 1;
-    if (column === 0) uA += u;
-    else uB += u;
-    return {
-      id: `slot-${i}`,
-      moduleIds: [...s.moduleIds],
-      mode: "single" as const,
-      cursor: 0,
-      size,
-      column,
-    };
-  });
-}
-
-export interface MarketplacePack {
-  id: string;
-  name: string;
-  blurb: string;
-  price: string;
-  status: "coming-soon";
-}
-
-/** Paid packs later — first-party modules above are not listed here. */
-export const MARKETPLACE_PACKS: MarketplacePack[] = [
-  { id: "space", name: "Space Week", blurb: "Planets, rockets, and one constellation to find after dark.", price: "$2.99", status: "coming-soon" },
-  { id: "sports", name: "Scorecard", blurb: "Last night’s kid-friendly scores for the teams you pick.", price: "$1.99", status: "coming-soon" },
-  { id: "gratitude", name: "Gratitude Note", blurb: "One prompt to name something good before the bus.", price: "$1.99", status: "coming-soon" },
-  { id: "tongue", name: "Tongue Twister", blurb: "Say it three times fast. Easy or tricky, and spit-free.", price: "$1.99", status: "coming-soon" },
-];
-
 export function moduleById(id: ModuleId): ModuleMeta {
   const found = MODULE_CATALOG.find((m) => m.id === id);
   if (!found) throw new Error(`Unknown module ${id}`);
@@ -269,8 +171,6 @@ export function modulesByCategory(): { category: ModuleCategoryMeta; modules: Mo
     modules: MODULE_CATALOG.filter((m) => m.category === category.id),
   })).filter((g) => g.modules.length > 0);
 }
-
-export const ALL_MODULE_IDS: ModuleId[] = MODULE_CATALOG.map((m) => m.id);
 
 export function isModuleId(id: string): id is ModuleId {
   return MODULE_CATALOG.some((m) => m.id === id);

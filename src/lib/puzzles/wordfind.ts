@@ -28,6 +28,48 @@ function sizeFor(band: AgeBand): { cols: number; rows: number; count: number } {
   return { cols: 8, rows: 8, count: 5 };
 }
 
+/**
+ * Random filler letters can spell rude words (a 1,500-grid sample found
+ * ASS/SEX/FAG/… hundreds of times). Re-roll filler cells (never placed-word
+ * cells) until no denylisted string reads in any of the 8 directions.
+ * Deterministic: only consumes the seeded rng.
+ */
+const FILLER_DENY = [
+  "ASS", "SEX", "FAG", "CUM", "NIG", "TIT", "FUK", "FUC", "FUCK", "SHIT", "DAMN", "RAPE", "NAZI",
+  "DICK", "COCK", "CUNT", "PISS", "PORN", "SLUT", "WHORE", "BITCH", "BOOB", "KILL",
+];
+const ALL_DIRS: [number, number][] = [[0, 1], [1, 0], [1, 1], [-1, 1], [0, -1], [-1, 0], [-1, -1], [1, -1]];
+
+function scrubFiller(filled: string[][], placedGrid: (string | null)[][], rng: () => number): void {
+  const rows = filled.length;
+  const cols = filled[0]?.length ?? 0;
+  for (let pass = 0; pass < 50; pass++) {
+    let changed = false;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        for (const [dr, dc] of ALL_DIRS) {
+          for (const bad of FILLER_DENY) {
+            const cells: [number, number][] = [];
+            let hit = true;
+            for (let i = 0; i < bad.length; i++) {
+              const rr = r + dr * i, cc = c + dc * i;
+              if (rr < 0 || cc < 0 || rr >= rows || cc >= cols || filled[rr][cc] !== bad[i]) { hit = false; break; }
+              cells.push([rr, cc]);
+            }
+            if (!hit) continue;
+            const free = cells.filter(([rr, cc]) => placedGrid[rr][cc] == null);
+            if (!free.length) continue; // spelled entirely by real words; nothing to change
+            const [fr, fc] = free[Math.floor(rng() * free.length)];
+            filled[fr][fc] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[Math.floor(rng() * 26) % 26]!;
+            changed = true;
+          }
+        }
+      }
+    }
+    if (!changed) return;
+  }
+}
+
 function canPlace(grid: (string | null)[][], word: string, r: number, c: number, dr: number, dc: number): boolean {
   const rows = grid.length;
   const cols = grid[0].length;
@@ -95,6 +137,7 @@ export function generateWordFind(seed: number, band: AgeBand, difficulty?: numbe
   const filled: string[][] = grid.map((row) =>
     row.map((ch) => ch ?? alphabet[Math.floor(rng() * 26) % 26]!),
   );
+  scrubFiller(filled, grid, rng);
 
   if (placed.length === 0) {
     placed.push(pick(rng, poolFor(poolBand)));

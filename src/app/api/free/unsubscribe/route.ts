@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { requestOrigin } from "@/lib/free/flag";
-import { freeRuntime } from "@/lib/free/runtime";
 import { unsubscribeFree } from "@/lib/free/flow";
 
 export const runtime = "nodejs";
@@ -18,15 +17,17 @@ async function tokenFrom(req: Request): Promise<{ token: string; oneClick: boole
 
 /** Mail clients that GET the List-Unsubscribe URL land on the confirm page. */
 export async function GET(req: Request) {
-  if (!(await freeRuntime()).active) return NextResponse.json({ error: "not found" }, { status: 404 });
   const token = new URL(req.url).searchParams.get("token") ?? "";
   const dest = token ? `/free/unsubscribe?token=${encodeURIComponent(token)}` : "/free/unsubscribe";
   return NextResponse.redirect(new URL(dest, requestOrigin(req)));
 }
 
-/** One-click POST (RFC 8058) and the button on /free/unsubscribe. */
+/**
+ * One-click POST (RFC 8058) and the button on /free/unsubscribe.
+ * Deliberately NOT gated on the free-editions flag: unsubscribing must work
+ * even while the feature is paused, or people get mail again on re-enable.
+ */
 export async function POST(req: Request) {
-  if (!(await freeRuntime()).active) return NextResponse.json({ error: "not found" }, { status: 404 });
   const { token, oneClick, browserForm } = await tokenFrom(req);
   const result = await unsubscribeFree(token);
   if (browserForm && !oneClick) {

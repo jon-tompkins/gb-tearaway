@@ -229,7 +229,10 @@ export function buildCrossword(
 ): CrosswordData | null {
   const usable = entries.filter((e) => /^[A-Z]+$/.test(e.word) && e.word.length >= 2 && e.word.length <= opts.maxSize);
   if (usable.length < 3) return null;
-  // Try many layouts (each takes well under a millisecond) and keep the best:
+  // Try a FIXED number of layouts and keep the best. No wall-clock cap: the
+  // result (and the shared rng state after it) must depend only on the seed,
+  // or the same day's page differs between machines. 80 attempts ≈ 200ms on
+  // the biggest 10-12 themes; extra attempts measured no better.
   // most words first, then the most interlocked — more shared squares, fewer
   // words that cross only one other — then the most compact.
   const quality = (b: Board) => {
@@ -238,15 +241,13 @@ export function buildCrossword(
   };
   let best: Board | null = null;
   let bestQ = -Infinity;
-  const started = Date.now();
-  for (let t = 0; t < (opts.attempts ?? 400); t++) {
+  for (let t = 0; t < (opts.attempts ?? 80); t++) {
     const b = attempt(rng, usable, opts.target, opts.maxSize);
     const q = quality(b);
     if (q > bestQ) {
       best = b;
       bestQ = q;
     }
-    if (Date.now() - started > 250) break; // time cap for very large themes
   }
   if (!best || best.placed.length < 3) return null;
   return finish(best, theme);

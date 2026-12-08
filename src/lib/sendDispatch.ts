@@ -6,6 +6,7 @@ import { renderPdfFromUrl } from "./pdf";
 import { logEvent } from "./events";
 import { createRun, markRunEmailed, runUrls } from "./runs";
 import { isKidActive, type AppState, type KidProfile } from "./types";
+import { safeTimeZone } from "./tz";
 
 /** A claim older than this is assumed to belong to a send that crashed. */
 const STALE_CLAIM_MS = 10 * 60_000;
@@ -25,12 +26,14 @@ export function deliveryOf(kid: KidProfile): "email" | "app" | null {
 
 /** Local date + whether this kid's dispatch is due now (delivery hour passed, not delivered today). */
 export function dueInfo(kid: KidProfile, state: AppState, now = new Date()) {
-  const tz = kid.timezone || state.settings.timezone;
+  // An invalid stored zone used to throw here and 500 the whole send cron.
+  const tz = safeTimeZone(kid.timezone, state.settings.timezone);
   const localDate = dateISOInZone(tz, now);
-  const { hour } = partsInZone(tz, now);
-  const deliverHour = Number((kid.printTime || "07:00").split(":")[0]);
+  const { hour, minute } = partsInZone(tz, now);
+  const [h, m] = (kid.printTime || "07:00").split(":").map(Number);
+  const deliverAt = Number.isFinite(h) ? h * 60 + (Number.isFinite(m) ? m : 0) : 7 * 60;
   const delivery = isKidActive(kid) ? deliveryOf(kid) : null;
-  return { localDate, delivery, due: !!delivery && hour >= deliverHour && kid.lastEmailedDate !== localDate };
+  return { localDate, delivery, due: !!delivery && hour * 60 + minute >= deliverAt && kid.lastEmailedDate !== localDate };
 }
 
 async function claim(key: string): Promise<boolean> {

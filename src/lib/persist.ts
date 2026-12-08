@@ -262,6 +262,14 @@ export async function loadState(userKey: string): Promise<AppState | null> {
   }
 }
 
+/**
+ * Like loadPayload, but THROWS StoreUnavailableError on a read failure instead
+ * of returning null — for records (billing) where "missing" triggers a write.
+ */
+export async function loadPayloadStrict<T>(key: string): Promise<T | null> {
+  return (await loadState(key)) as unknown as T | null;
+}
+
 export async function saveState(userKey: string, state: AppState): Promise<void> {
   if (SUPA_URL && SUPA_KEY) {
     try {

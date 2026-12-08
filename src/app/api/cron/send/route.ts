@@ -42,13 +42,31 @@ export async function GET(req: Request) {
   let unpaid = 0;
   for (const { userKey, state } of await listUserStates()) {
     // Trial over and no subscription/code → no more deliveries.
-    if (!(await accessFor(userKey)).active) {
+    let active = false;
+    try {
+      active = (await accessFor(userKey)).active;
+    } catch (e) {
+      // Billing store unreadable for this user: skip this run, retry in 5 min.
+      console.error("[cron/send] accessFor failed", userKey, e instanceof Error ? e.message : e);
+      skipped += state.kids.length;
+      continue;
+    }
+    if (!active) {
       unpaid += state.kids.length;
       continue;
     }
     for (const kid of state.kids) {
       if (onlyName && kid.name.trim().toLowerCase() !== onlyName) continue;
-      const { delivery, due } = dueInfo(kid, state);
+      let info: ReturnType<typeof dueInfo>;
+      try {
+        info = dueInfo(kid, state);
+      } catch (e) {
+        // One bad kid record must never stop everyone else's send.
+        console.error("[cron/send] dueInfo failed", userKey, kid.id, e instanceof Error ? e.message : e);
+        skipped++;
+        continue;
+      }
+      const { delivery, due } = info;
       if (onlyName) matches.push({ userKey, kidId: kid.id, name: kid.name, to: kid.deliveryEmail ? kid.deliveryEmail.replace(/^(.).*(@.*)$/, "$1***$2") : null });
       if (delivery && (due || force)) jobs.push({ userKey, kidId: kid.id });
       else skipped++;

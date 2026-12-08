@@ -8,11 +8,11 @@ import {
   DEFAULT_MODULES,
   DEFAULT_SETTINGS,
   DEFAULT_WATCHLIST,
-  type ModuleId,
   type PaperSize,
 } from "./types";
 import { defaultDemoEvents } from "./content/stubs";
 import { uid } from "./rng";
+import { isValidTimeZone } from "./tz";
 import { assertKidFirstName } from "./kidName";
 import {
   defaultSlotsForNewKid,
@@ -283,7 +283,7 @@ export async function patchStore(
     store.settings = normalizeSettings({ ...store.settings, ...patch.settings });
     const active = store.kids.find((k) => k.id === store.activeKidId);
     if (active) {
-      if (patch.settings.timezone) active.timezone = patch.settings.timezone;
+      if (isValidTimeZone(patch.settings.timezone)) active.timezone = patch.settings.timezone;
       if (patch.settings.printTime) active.printTime = patch.settings.printTime;
     }
   }
@@ -314,13 +314,4 @@ export async function savePrintJob(userKey: string, job: PrintJob): Promise<AppS
 
 export function getSettings(store: AppState): AppSettings {
   return normalizeSettings(store.settings);
-}
-
-/** Apply pool limit (future tiers). MVP: null = all unlocked. */
-export function applyModulePoolLimit(
-  moduleIds: ModuleId[],
-  limit: number | null | undefined,
-): ModuleId[] {
-  if (limit == null || limit <= 0) return moduleIds;
-  return moduleIds.slice(0, limit);
 }

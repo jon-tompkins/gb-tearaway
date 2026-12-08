@@ -1,6 +1,4 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { freeEditionGate } from "@/lib/free/runtime";
 import { FreeShell } from "../shell";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +8,6 @@ export default async function UnsubscribedPage({
 }: {
   searchParams: Promise<{ status?: string }>;
 }) {
-  if (!(await freeEditionGate()).ok) notFound();
   const { status } = await searchParams;
   const invalid = status === "expired";
   return (

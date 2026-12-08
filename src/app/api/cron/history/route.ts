@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { cronAuthorized } from "@/lib/cronAuth";
 import { getDailyHistory, lastHistoryError } from "@/lib/news/history-live";
 import { loadPayload } from "@/lib/persist";
 
@@ -6,12 +7,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-function authorized(req: Request): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return true;
-  if (req.headers.get("authorization") === `Bearer ${secret}`) return true;
-  return new URL(req.url).searchParams.get("secret") === secret;
-}
+const authorized = cronAuthorized;
 
 /**
  * History warm-up. With no params it builds the next 7 days (cheap once

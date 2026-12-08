@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { isAdminEmail } from "./admin";
-import { listPayloadFields, loadPayload, savePayload } from "./persist";
+import { claimPayload, listPayloadFields, loadPayload, loadPayloadStrict, savePayload } from "./persist";
 import type { PlanInterval } from "./plans";
 import { isStripeConfigured, paymentMethodId, periodEnd, type StripeSubscription } from "./stripe";
 export { showMissingCardBanner, TRIAL_ENDING_BANNER_DAYS } from "./billingView";
@@ -110,16 +110,25 @@ export function normalizeCode(raw: string): string {
   return raw.toUpperCase().replace(/[^A-Z0-9-]/g, "");
 }
 
-/** The user's billing record; the first read starts their free month. */
+/**
+ * The user's billing record; the first read starts their free month.
+ * A failed read THROWS (StoreUnavailableError) rather than looking like a new
+ * user — that used to overwrite a paying customer with a fresh trial. The
+ * trial row is created insert-if-absent so a racing writer can't be clobbered.
+ */
 export async function getBilling(email: string): Promise<Billing> {
-  const existing = await loadPayload<Billing>(billingKey(email));
+  const existing = await loadPayloadStrict<Billing>(billingKey(email));
   if (existing) return existing;
   const now = Date.now();
   const fresh: Billing = {
     trialStartedAt: new Date(now).toISOString(),
     trialEndsAt: new Date(now + TRIAL_DAYS * DAY).toISOString(),
   };
-  await savePayload(billingKey(email), fresh);
+  if (!(await claimPayload(billingKey(email), fresh))) {
+    const raced = await loadPayloadStrict<Billing>(billingKey(email));
+    if (raced) return raced;
+    throw new Error("billing: could not create trial record");
+  }
   try {
     const { pauseFreeForUpgrade } = await import("./free/upgrade");
     await pauseFreeForUpgrade(email, "trial");

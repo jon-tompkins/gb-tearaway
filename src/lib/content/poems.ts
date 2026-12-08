@@ -297,17 +297,6 @@ export function pickPoem(band: AgeBand, rng: () => number, size: SlotSize = "ful
   return { title: p.title, author: p.author, lines: p.lines };
 }
 
-/** Longest / shortest poem that fits a size — for module preview examples. */
-export function extremePoemForSize(size: SlotSize, which: "longest" | "shortest"): PoemItem {
-  const fits = POEMS.filter((p) => fitsSize(p, size));
-  const pool = fits.length ? fits : POEMS;
-  const sorted = [...pool].sort(
-    (a, b) => poemHeightMm(poemLines(a), POEM_MIN_FONT) - poemHeightMm(poemLines(b), POEM_MIN_FONT),
-  );
-  const p = which === "longest" ? sorted[sorted.length - 1] : sorted[0];
-  return { title: p.title, author: p.author, lines: p.lines };
-}
-
 /**
  * Today's poem for a kid and card size. Walks every poem that fits before any
  * repeats, and alternates POETS (round-robin over authors, each shuffled) so a

@@ -5,6 +5,17 @@ import { useState } from "react";
 import type { FreeEditionChoice } from "./FreeSignup";
 
 /** Compact homepage signup: pick an age range, add an email, subscribe. */
+const ZONE_ABBR: Record<string, string> = {
+  "America/New_York": "ET", "America/Chicago": "CT", "America/Denver": "MT", "America/Los_Angeles": "PT",
+};
+
+/** "6:00 a.m. ET" from the selected edition (admin can change send time/zone). */
+function sendLabel(e?: FreeEditionChoice): string {
+  if (!e) return "every morning";
+  const h = e.sendHour % 12 || 12;
+  return `${h}:00 ${e.sendHour < 12 || e.sendHour === 24 ? "a.m." : "p.m."} ${ZONE_ABBR[e.timezone] ?? e.timezone}`;
+}
+
 export function FreeSignupInline({ editions }: { editions: FreeEditionChoice[] }) {
   const options = editions.filter((e) => !e.city);
   const [editionId, setEditionId] = useState(options[0]?.id ?? "");
@@ -38,7 +49,7 @@ export function FreeSignupInline({ editions }: { editions: FreeEditionChoice[] }
 
   if (done) {
     return (
-      <p className="mt-4 text-sm font-semibold text-ink">
+      <p role="status" className="mt-4 text-sm font-semibold text-ink">
         Check your email for a confirmation link. Nothing is sent until you open it.
       </p>
     );
@@ -78,9 +89,9 @@ export function FreeSignupInline({ editions }: { editions: FreeEditionChoice[] }
           {busy ? "Sending…" : "Subscribe"}
         </button>
       </div>
-      {error ? <p className="mt-2 text-sm font-semibold text-stamp">{error}</p> : null}
+      {error ? <p role="alert" className="mt-2 text-sm font-semibold text-stamp">{error}</p> : null}
       <p className="mt-2 text-xs text-ink-soft">
-        Same page for every family, 6:00 a.m. ET. Unsubscribe anytime.{" "}
+        Same page for every family, {sendLabel(options.find((o) => o.id === editionId))}. Unsubscribe anytime.{" "}
         <Link href="/free" className="underline underline-offset-2">
           More options
         </Link>

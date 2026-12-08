@@ -143,8 +143,3 @@ export function pickFactForDay(band: AgeBand, key: RotateKey): FactItem {
   const f = pickRotating(pool.length ? pool : FACTS, key, `fact|${band}`);
   return { fact: f.fact, extra: f.extra };
 }
-
-/** How many facts each age band can go through before a repeat. */
-export function factBankSize(band: AgeBand): number {
-  return FACTS.filter((f) => f.bands.includes(band)).length;
-}

@@ -152,8 +152,3 @@ export function pickJokeForDay(band: AgeBand, key: RotateKey): JokeItem {
   const j = pickRotating(pool.length ? pool : JOKES, key, `joke|${band}`);
   return { setup: j.setup, punchline: j.punchline };
 }
-
-/** How many jokes each age band can go through before a repeat. */
-export function jokeBankSize(band: AgeBand): number {
-  return JOKES.filter((j) => j.bands.includes(band)).length;
-}
