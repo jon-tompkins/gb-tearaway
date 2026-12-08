@@ -12,6 +12,11 @@ export interface FreeTokenPayload {
   d?: string;
   /** Expiry, unix milliseconds. */
   exp: number;
+  /**
+   * Issued-at, unix milliseconds. Confirm links use it to refuse a link
+   * minted before the subscriber unsubscribed. Older tokens lack it.
+   */
+  iat?: number;
 }
 
 /** Confirmation links die after 72 hours. */
@@ -42,7 +47,7 @@ export function mintFreeToken(
   nowMs: number,
 ): string {
   const ttl = purpose === "confirm" ? CONFIRM_TTL_MS : LINK_TTL_MS;
-  return signFreeToken({ p: purpose, ...fields, exp: nowMs + ttl }, secret);
+  return signFreeToken({ p: purpose, ...fields, exp: nowMs + ttl, iat: nowMs }, secret);
 }
 
 /** Returns the payload, or null when the signature, purpose, or expiry fails. */
@@ -70,6 +75,14 @@ export function verifyFreeToken(
   if (payload.exp <= nowMs) return null;
   if (purpose && payload.p !== purpose) return null;
   return payload;
+}
+
+/**
+ * Rate-limit bucket id. Keyed by a salted hash so neither the raw email nor
+ * the raw IP lands in botb_state. 32 hex chars is plenty for a counter key.
+ */
+export function hashRateId(id: string, secret: string): string {
+  return createHash("sha256").update(`freerl|${secret}|${id.trim()}`).digest("hex").slice(0, 32);
 }
 
 /** Consent-trail hash. The raw IP is not stored. */

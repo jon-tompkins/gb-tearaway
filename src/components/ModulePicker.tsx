@@ -3,7 +3,7 @@
 import { MODULE_LEVELS } from "@/lib/moduleLevels";
 import { useEffect, useState, type ReactNode } from "react";
 import type { AgeBand, ModuleCategoryId, ModuleId, ModuleSlot, PaperSize, SlotMode, SlotSize } from "@/lib/types";
-import { COLUMN_CAPACITY_UNITS, PAPER_SIZE_META, slotSizeUnits } from "@/lib/types";
+import { COLUMN_CAPACITY_UNITS, slotSizeUnits } from "@/lib/types";
 import { useModuleVisibility } from "@/lib/useModuleVisibility";
 import { moduleById, moduleSize, modulesByCategory, MODULE_CATALOG, MODULE_CATEGORIES, moduleSizes } from "@/lib/modules";
 import {
@@ -16,38 +16,6 @@ import {
 
 /** Hard cap of modules per card → a tidy 2×2 grid. */
 const MAX_PER_SLOT = 4;
-
-export function PaperSizeToggle({
-  value,
-  onChange,
-}: {
-  value: PaperSize;
-  onChange: (next: PaperSize) => void;
-}) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {PAPER_SIZE_META.map((p) => {
-        const on = value === p.id;
-        return (
-          <button
-            key={p.id}
-            type="button"
-            onClick={() => onChange(p.id)}
-            aria-pressed={on}
-            className={`rounded-2xl border px-4 py-3 text-left transition ${
-              on ? "border-ink bg-ink text-cream" : "border-rule bg-paper hover:border-ink/30"
-            }`}
-          >
-            <span className="block font-display text-lg">{p.label}</span>
-            <span className={`mt-0.5 block text-xs ${on ? "text-cream/75" : "text-ink-soft"}`}>
-              {p.blurb}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 function sizeLabel(sz: "half" | "full" | "double" | undefined): string {
   return sz === "half" ? "½" : sz === "double" ? "2×" : "1×";
@@ -222,26 +190,28 @@ function StepBadge({ n }: { n: number }) {
  * Cards with 2+ modules get a shuffle toggle (on = random each print).
  */
 export function SlotEditor({
-  paperSize,
   ageBand,
   slots,
   selectedSlotId,
   onSelectSlot,
   onChangeSlots,
-  onChangePaperSize,
   actions,
 }: {
-  paperSize: PaperSize;
+  /**
+   * @deprecated Every page is US Letter. Still accepted (and ignored) so callers
+   * holding a legacy value don't break; any value renders the Letter editor.
+   */
+  paperSize?: PaperSize;
   ageBand: AgeBand;
   slots: ModuleSlot[];
   selectedSlotId: string | null;
   onSelectSlot: (id: string) => void;
   onChangeSlots: (next: ModuleSlot[]) => void;
-  onChangePaperSize: (size: PaperSize) => void;
+  /** @deprecated No paper-size choice is offered any more. Ignored. */
+  onChangePaperSize?: (size: PaperSize) => void;
   /** Rendered right under the template (above “Explore modules”). */
   actions?: ReactNode;
 }) {
-  const isStrip = paperSize !== "letter";
   const vis = useModuleVisibility();
   // Hidden (admin-only) modules drop out for everyone else.
   const groups = modulesByCategory()
@@ -508,17 +478,6 @@ export function SlotEditor({
 
   return (
     <div className="space-y-9">
-      {/* PAPER SIZE: only for older dispatches still on the narrow layout */}
-      {isStrip ? (
-      <section>
-        <h2 className="font-display text-xl text-ink">Paper size</h2>
-        <p className="mb-3 text-sm text-ink-soft">
-          Letter prints in two columns; the strip is one stacked column.
-        </p>
-        <PaperSizeToggle value={paperSize} onChange={onChangePaperSize} />
-      </section>
-      ) : null}
-
       {/* STEP 1 — CARD GRID */}
       <section>
         <div className="mb-3">
@@ -527,34 +486,28 @@ export function SlotEditor({
             Your paper
           </h2>
           <p className="mt-1 text-sm text-ink-soft">
-            {isStrip
-              ? "One stacked column. Tap a card to open it — set its size, order, and modules."
-              : "Two print columns. Add cards to either side, then tap a card to open it — set its size, order, and modules."}
+            Two print columns. Add cards to either side, then tap a card to open it — set its size, order, and modules.
           </p>
         </div>
 
-        <div className={`mx-auto rounded-2xl border border-rule bg-paper p-3 shadow-sm ${isStrip ? "max-w-[560px]" : ""}`}>
+        <div className="mx-auto rounded-2xl border border-rule bg-paper p-3 shadow-sm">
           <div className="mb-2 border-b border-dashed border-rule pb-2 text-center">
             <div className="font-display text-base text-ink">Back of the Box</div>
             <div className="text-[0.6rem] uppercase tracking-widest text-ink-soft">
-              {isStrip ? "Narrow layout" : "US Letter"} · {slots.length} card{slots.length === 1 ? "" : "s"}
+              US Letter · {slots.length} card{slots.length === 1 ? "" : "s"}
             </div>
           </div>
 
-          {isStrip ? (
-            colGrid(0)
-          ) : (
-            <div className="grid grid-cols-2 items-start gap-x-6 gap-y-3">
-              {[0, 1].map((col) => (
-                <div key={col} className="flex flex-col">
-                  <div className="mb-2 text-center text-[0.55rem] font-bold uppercase tracking-widest text-ink-soft">
-                    Column {col + 1}
-                  </div>
-                  {colGrid(col)}
+          <div className="grid grid-cols-2 items-start gap-x-6 gap-y-3">
+            {[0, 1].map((col) => (
+              <div key={col} className="flex flex-col">
+                <div className="mb-2 text-center text-[0.55rem] font-bold uppercase tracking-widest text-ink-soft">
+                  Column {col + 1}
                 </div>
-              ))}
-            </div>
-          )}
+                {colGrid(col)}
+              </div>
+            ))}
+          </div>
 
           {slots.length === 0 ? (
             <p className="py-4 text-center text-sm text-ink-soft">

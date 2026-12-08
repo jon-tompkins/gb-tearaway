@@ -1,5 +1,5 @@
 import type { PrintJob } from "./types";
-import { hashString } from "./rng";
+import { signedLinkToken } from "./linkToken";
 
 export interface AnswerItem {
   title: string;
@@ -21,9 +21,9 @@ export interface AnswersPayload {
   generatedAt: string;
 }
 
-/** Stable token for a dispatch's answers (same kid+day+nonce → same token). */
+/** Stable, unguessable token for a dispatch's answers (same kid+day+nonce → same token). */
 export function answersToken(kidId: string, date: string, nonce: number): string {
-  return (hashString(`${kidId}|${date}|${nonce}|answers`) >>> 0).toString(36);
+  return signedLinkToken(`${kidId}|${date}|${nonce}|answers`);
 }
 
 /** Pull the answer keys out of a generated job (riddle/scramble/sequence text + sudoku solution). */

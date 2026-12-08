@@ -163,7 +163,7 @@ export default function DashboardPage() {
 
               <p className="text-xs text-ink-soft">
                 {(kid.deliveryMethod ?? "email") === "email"
-                  ? `Email → ${kid.deliveryEmail || "account email"}`
+                  ? `Email → ${kid.deliveryEmail || "account email"}${kid.pendingDeliveryEmail ? ` (confirming ${kid.pendingDeliveryEmail})` : ""}`
                   : kid.deliveryMethod === "app"
                     ? "In the app — print it from here each morning"
                     : kid.deliveryMethod}

@@ -68,7 +68,8 @@ export default function EditDispatchPage() {
       setAgeBand(activeKid.ageBand);
       setDeliveryTime(activeKid.printTime || "07:00");
       setTimezone(activeKid.timezone || detectTimezone());
-      setDeliveryEmail(activeKid.deliveryEmail || "");
+      // Show the address awaiting confirmation so saving other edits keeps it pending.
+      setDeliveryEmail(activeKid.pendingDeliveryEmail || activeKid.deliveryEmail || "");
       setDeliveryMethod(activeKid.deliveryMethod === "app" ? "app" : "email");
       const size = activeKid.paperSize || "letter";
       const nextSlots = resizeSlotsForPaper(activeKid.slots || [], size);
@@ -279,6 +280,12 @@ export default function EditDispatchPage() {
                 placeholder="account email"
                 autoComplete="email"
               />
+              {activeKid.pendingDeliveryEmail ? (
+                <p role="status" className="mt-1 text-xs text-ink-soft">
+                  Waiting for confirmation — we emailed a link to {activeKid.pendingDeliveryEmail}. Pages keep going to{" "}
+                  {activeKid.deliveryEmail || "your account email"} until then.
+                </p>
+              ) : null}
             </div>
           ) : null}
         </div>

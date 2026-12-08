@@ -1,4 +1,4 @@
-import { dispatchToken, loadDispatchRef, saveDispatchRef, type DispatchRef } from "./deliver";
+import { legacyDispatchToken, loadDispatchRef, saveDispatchRef, type DispatchRef } from "./deliver";
 import { listPayloadFields, loadPayload, savePayload } from "./persist";
 
 /**
@@ -18,6 +18,8 @@ export interface RunSnapshot {
   emailedTo?: string;
   emailedAt?: string;
   withPdf?: boolean;
+  /** Public token the run's dispatch ref is stored under. Absent on runs created before signed tokens. */
+  token?: string;
 }
 
 export interface RunSummary {
@@ -65,6 +67,7 @@ export async function createRun(
     html,
     createdAt: new Date().toISOString(),
     delivery: ref.delivery,
+    token,
   };
   await savePayload(runKey(ref.userKey, ref.kidId, ref.date), run);
   return { token, run };
@@ -83,12 +86,13 @@ export async function markRunEmailed(ref: DispatchRef, to: string, withPdf: bool
 
 /** A kid's saved runs, newest first (summaries only — no HTML). */
 export async function listRuns(userKey: string, kidId: string, limit = 60): Promise<RunSummary[]> {
-  const rows = await listPayloadFields(`run:${userKey}:${kidId}:`, ["date", "delivery", "createdAt", "emailedTo", "emailedAt"], limit);
+  const rows = await listPayloadFields(`run:${userKey}:${kidId}:`, ["date", "token", "delivery", "createdAt", "emailedTo", "emailedAt"], limit);
   return rows
     .filter((r) => r.date)
     .map((r) => ({
       date: r.date!,
-      token: dispatchToken(userKey, kidId, r.date!),
+      // Older runs have no stored token; their refs live under the legacy token.
+      token: r.token || legacyDispatchToken(userKey, kidId, r.date!),
       delivery: r.delivery ?? "email",
       createdAt: r.createdAt,
       emailedTo: r.emailedTo,

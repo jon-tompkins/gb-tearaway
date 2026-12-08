@@ -1,5 +1,5 @@
 import { readStore, writeStore } from "./store";
-import { claimPayload, deletePayload, loadPayload } from "./persist";
+import { claimPayload, deletePayload, loadPayload, savePayload } from "./persist";
 import { dateISOInZone, formatStripDate, partsInZone } from "./dates";
 import { sendEmail, dispatchEmailHtml, familyEmailHtml, joinNames } from "./email";
 import { renderPdfFromUrl } from "./pdf";
@@ -10,6 +10,27 @@ import { safeTimeZone } from "./tz";
 
 /** A claim older than this is assumed to belong to a send that crashed. */
 const STALE_CLAIM_MS = 10 * 60_000;
+
+/**
+ * Scheduled sends whose PDF won't render are retried by the next cron run
+ * (every 5 min). On this many failed attempts we give up on the attachment
+ * and send the print link only, so the family still gets today's page.
+ */
+export const PDF_MAX_ATTEMPTS = 3;
+
+/** Reason on the `failed` result when a scheduled send is held back for a PDF retry. */
+export const PDF_RETRY_REASON = "pdf_retry";
+
+/**
+ * Record one failed PDF render for this send. Returns true when the caller
+ * should give up and send link-only (the attempt limit is reached).
+ */
+async function notePdfFailure(key: string): Promise<{ giveUp: boolean; attempt: number }> {
+  const prev = await loadPayload<{ count?: number }>(key);
+  const attempt = (prev?.count ?? 0) + 1;
+  await savePayload(key, { count: attempt, at: new Date().toISOString() });
+  return { giveUp: attempt >= PDF_MAX_ATTEMPTS, attempt };
+}
 
 export interface SendJob {
   userKey: string;
@@ -46,31 +67,45 @@ async function claim(key: string): Promise<boolean> {
   return false;
 }
 
-/** Email one saved run (PDF attached when it renders). Used by delivery and by re-sends. */
+const pdfName = (kidName: string, date: string) =>
+  `back-of-the-box-${kidName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${date}.pdf`;
+
+/** Render a saved run's PDF, with one retry. Null when Chromium failed both times. */
+async function renderRunPdf(token: string): Promise<Buffer | null> {
+  // The PDF is made from the saved run, so it matches exactly what's on file.
+  const url = runUrls(token).view;
+  return (await renderPdfFromUrl(url)) ?? (await renderPdfFromUrl(url));
+}
+
+/**
+ * Email one saved run. Used by delivery and by re-sends. Pass `pdf` when the
+ * caller already rendered it (null = send link-only); omitted = render here.
+ * Without a PDF the email says so honestly and points at the print link.
+ */
 export async function emailRun(opts: {
   token: string;
   kidName: string;
   date: string;
   to: string;
+  pdf?: Buffer | null;
 }): Promise<{ ok: boolean; withPdf: boolean }> {
   const urls = runUrls(opts.token);
   const { weekday, dateLabel } = formatStripDate(opts.date);
-  // The PDF is made from the saved run, so it matches exactly what's on file.
-  const pdf = (await renderPdfFromUrl(urls.view)) ?? (await renderPdfFromUrl(urls.view));
-  const attachments = pdf
-    ? [{ filename: `back-of-the-box-${opts.kidName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${opts.date}.pdf`, content: pdf.toString("base64") }]
-    : undefined;
+  const pdf = opts.pdf === undefined ? await renderRunPdf(opts.token) : opts.pdf;
+  const attachments = pdf ? [{ filename: pdfName(opts.kidName, opts.date), content: pdf.toString("base64") }] : undefined;
   const ok = await sendEmail({
     to: opts.to,
     subject: `${opts.kidName}'s Back of the Box — ${weekday}`,
-    html: dispatchEmailHtml({ kidName: opts.kidName, dateLabel: `${weekday} · ${dateLabel}`, openUrl: urls.print }),
+    html: dispatchEmailHtml({
+      kidName: opts.kidName,
+      dateLabel: `${weekday} · ${dateLabel}`,
+      openUrl: urls.print,
+      pdfAttached: !!attachments,
+    }),
     attachments,
   });
   return { ok, withPdf: !!attachments };
 }
-
-const pdfName = (kidName: string, date: string) =>
-  `back-of-the-box-${kidName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${date}.pdf`;
 
 /**
  * Settings → "one email for the family": every email-delivery kid on this
@@ -103,9 +138,17 @@ async function sendCombined(
       // One Chromium at a time (parallel launches can exhaust serverless memory and drop attachments),
       // with a single retry per page.
       const pdfs: (Buffer | null)[] = [];
-      for (const r of runs) {
-        const url = runUrls(r.token).view;
-        pdfs.push((await renderPdfFromUrl(url)) ?? (await renderPdfFromUrl(url)));
+      for (const r of runs) pdfs.push(await renderRunPdf(r.token));
+      // A scheduled send with a missing PDF is held back for the next cron run
+      // (claim released, nothing marked delivered) until the attempt limit.
+      // Forced sends have a person waiting, so they go out link-only now.
+      const failKey = `pdffail:${job.userKey}:combo:${to}:${localDate}`;
+      if (!opts.force && pdfs.some((p) => !p)) {
+        const { giveUp, attempt } = await notePdfFailure(failKey);
+        if (!giveUp) {
+          await deletePayload(claimKey);
+          return { status: "failed", reason: `${PDF_RETRY_REASON}: PDF render failed (attempt ${attempt}/${PDF_MAX_ATTEMPTS})` };
+        }
       }
       const attachments = runs.flatMap((r, i) =>
         pdfs[i] ? [{ filename: pdfName(r.kid.name, localDate), content: pdfs[i]!.toString("base64") }] : [],
@@ -116,10 +159,16 @@ async function sendCombined(
         subject: `${joinNames(names)}'s Back of the Box — ${weekday}`,
         html:
           runs.length === 1
-            ? dispatchEmailHtml({ kidName: names[0], dateLabel: `${weekday} · ${dateLabel}`, openUrl: runUrls(runs[0].token).print })
+            ? dispatchEmailHtml({
+                kidName: names[0],
+                dateLabel: `${weekday} · ${dateLabel}`,
+                openUrl: runUrls(runs[0].token).print,
+                pdfAttached: !!pdfs[0],
+              })
             : familyEmailHtml({
                 kids: runs.map((r) => ({ name: r.kid.name, openUrl: runUrls(r.token).print })),
                 dateLabel: `${weekday} · ${dateLabel}`,
+                pdfs: pdfs.every(Boolean) ? "all" : pdfs.some(Boolean) ? "some" : "none",
               }),
         attachments: attachments.length ? attachments : undefined,
       });
@@ -136,6 +185,7 @@ async function sendCombined(
           meta: { kidId: runs[i].kid.id, kidName: runs[i].kid.name, withPdf: !!pdfs[i], date: localDate, forced: !!opts.force, combined: runs.length },
         });
       }
+      if (!opts.force) await deletePayload(failKey);
       result = { status: "sent", withPdf: pdfs.some(Boolean), token: mine.token };
     }
     const fresh = await readStore(job.userKey);
@@ -187,11 +237,24 @@ export async function sendOneDispatch(
 
     let result: SendResult = { status: "saved", token };
     if (delivery === "email" && !opts.noEmail) {
-      const sent = await emailRun({ token, kidName: kid.name, date: localDate, to: kid.deliveryEmail! });
+      const pdf = await renderRunPdf(token);
+      // Scheduled send without a PDF: release the claim and let the next cron
+      // run (5 min) retry, up to PDF_MAX_ATTEMPTS, then send link-only.
+      // Forced sends (MCP/admin) have a person waiting: link-only right away.
+      const failKey = `pdffail:${job.userKey}:${kid.id}:${localDate}`;
+      if (!pdf && !opts.force) {
+        const { giveUp, attempt } = await notePdfFailure(failKey);
+        if (!giveUp) {
+          await deletePayload(claimKey);
+          return { status: "failed", reason: `${PDF_RETRY_REASON}: PDF render failed (attempt ${attempt}/${PDF_MAX_ATTEMPTS})` };
+        }
+      }
+      const sent = await emailRun({ token, kidName: kid.name, date: localDate, to: kid.deliveryEmail!, pdf });
       if (!sent.ok) {
         await deletePayload(claimKey); // let the next run retry
         return { status: "failed", reason: "email provider rejected the send" };
       }
+      if (!opts.force) await deletePayload(failKey);
       await markRunEmailed(ref, kid.deliveryEmail!, sent.withPdf);
       await logEvent({
         type: "email_sent",

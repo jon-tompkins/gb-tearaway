@@ -207,9 +207,13 @@ export function advanceInOrderCursors(slots: ModuleSlot[]): ModuleSlot[] {
   });
 }
 
-/** Ensure kid has coherent paperSize + slots; sync legacy modules field. */
+/**
+ * Ensure kid has coherent paperSize + slots; sync legacy modules field.
+ * Letter is the only page we print: a retired or unknown `paperSize` (e.g. the
+ * old "strip58") is normalised to "letter" rather than rejected.
+ */
 export function ensureKidSlots(kid: KidProfile): KidProfile {
-  const paperSize: PaperSize = isPaperSize(kid.paperSize) ? kid.paperSize : "strip58";
+  const paperSize: PaperSize = "letter";
   const legacy = sanitizeModuleIds(kid.modules);
   const slots = sanitizeSlots(kid.slots, paperSize, legacy);
   const modules = flattenSlotModules(slots);
@@ -231,9 +235,10 @@ export function ensureKidSlots(kid: KidProfile): KidProfile {
  */
 export function packModulesIntoSlots(
   moduleIds: ModuleId[],
-  paperSize: PaperSize,
+  _paperSize?: PaperSize,
 ): ModuleSlot[] {
-  const columns = columnCountForPaper(paperSize);
+  // Every page is Letter (two columns); a legacy paper size is ignored.
+  const columns = columnCountForPaper("letter");
   const used = new Array<number>(columns).fill(0);
   const slots: ModuleSlot[] = [];
   let i = 0;
@@ -261,12 +266,9 @@ export function packModulesIntoSlots(
   return slots;
 }
 
-export function defaultSlotsForNewKid(paperSize: PaperSize = "strip58"): ModuleSlot[] {
-  // Fills a single column exactly (maze 2× + four ½ cards = 8 units); Letter
-  // gets a balanced second column.
-  const defaults: ModuleId[] =
-    paperSize === "letter"
-      ? ["maze", "wordfind", "word", "joke", "weather", "fact", "history", "riddle"]
-      : ["maze", "word", "joke", "weather", "fact"];
-  return packModulesIntoSlots(defaults, paperSize);
+export function defaultSlotsForNewKid(_paperSize: PaperSize = "letter"): ModuleSlot[] {
+  // Two balanced Letter columns. The argument is kept for callers that still
+  // pass a stored paper size; any value packs as Letter.
+  const defaults: ModuleId[] = ["maze", "wordfind", "word", "joke", "weather", "fact", "history", "riddle"];
+  return packModulesIntoSlots(defaults, "letter");
 }

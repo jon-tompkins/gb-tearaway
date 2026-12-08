@@ -47,6 +47,11 @@ async function requirePlan(ctx: Ctx) {
   if (!a.active) throw new ToolError("This needs an active Back of the Box plan. Start one at https://www.backofthebox.xyz/app/billing");
 }
 
+/** Tell the person a new delivery address needs a click before mail goes there. */
+function confirmationNote(k: KidProfile): string {
+  return `A confirmation email was sent to ${k.pendingDeliveryEmail}. Pages keep going to ${k.deliveryEmail || "the account email"} until someone clicks the link in it.`;
+}
+
 function summary(k: KidProfile) {
   const ids = flattenSlotModules(k.slots);
   return {
@@ -176,7 +181,12 @@ export const TOOLS: Tool[] = [
         },
       });
       const kid = next.kids[next.kids.length - 1];
-      return { created: summary(kid), ignored_unknown: unknown, next: "Show them get_todays_page to see it. Ask before turning on daily delivery." };
+      return {
+        created: summary(kid),
+        ...(kid.pendingDeliveryEmail ? { email_confirmation: confirmationNote(kid) } : {}),
+        ignored_unknown: unknown,
+        next: "Show them get_todays_page to see it. Ask before turning on daily delivery.",
+      };
     },
   },
   {
@@ -222,8 +232,10 @@ export const TOOLS: Tool[] = [
       const zip = str(a.zip, 10);
       const next = await patchStore(ctx.userKey, { kid: patch, ...(zip ? { settings: { ...store.settings, weatherZip: zip } } : {}) });
       const updated = next.kids.find((k) => k.id === kid.id)!;
+      const newlyPending = !!email && !!updated.pendingDeliveryEmail;
       return {
         page: summary(updated),
+        ...(newlyPending ? { email_confirmation: confirmationNote(updated) } : {}),
         not_added_page_full_or_duplicate: skipped,
         ignored_unknown: adds.unknown,
         ...(patch.status === "active" && !isKidActive(updated) ? { warning: "Could not start daily delivery. It needs an active plan." } : {}),

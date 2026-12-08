@@ -1,199 +1,158 @@
-# Tearaway
+# Back of the Box
 
-Every morning, something fun and a little smart waits for your kid on paper.
+A fresh, age-tuned puzzle page for your kid every morning: maze, crossword, sudoku,
+word find, kid-safe news, weather, jokes, and more. It comes as a full-page US Letter
+sheet, emailed as a PDF or ready in the app, and it prints on any home printer.
+The answers sit behind a QR code, so the kid solves the puzzles first.
 
-Tearaway is the **parent web app** for a kitchen strip (58mm thermal today; US Letter / N80 next). Parents configure a kid profile (name, age band, **paper size → slots**, print time, weather, watchlist, calendar). Kids never log in — they are profiles, not accounts (COPPA).
+Live at https://www.backofthebox.xyz. Parents are the only users. Kids are profiles
+(first name plus age band), not accounts.
 
-This MVP is a **local demo**: no auth, no Stripe, no secrets, no real printer. Config lives in `data/store.json` (seeded from `data/store.sample.json`).
+Stack: Next.js 16 (App Router), React 19, TypeScript, Tailwind 4, Auth.js (Google),
+Stripe, Resend, Supabase (REST), headless Chromium for PDFs, Anthropic for news
+rewrites and the support chat.
 
 ## Quick start
 
 ```bash
-cd /workspace/tearaway-app
 npm install
-npm run dev
+cp .env.example .env.local   # then fill in what you need (see Env vars)
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+With no Supabase env, state is kept in local JSON files under `data/users/`.
+Signed-out visitors share a demo store (`demo` key). Without the email, Stripe or
+Anthropic keys, those features are skipped and the rest of the app still runs.
 
-Production build:
+## npm scripts
 
-```bash
-npm run build
-npm start
-```
+| Script | What it does |
+|--------|--------------|
+| `npm run dev` | Next dev server |
+| `npm run build` / `npm start` | Production build and serve |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm test` | `tsx --test tests/*.test.ts`, then the sequence, battleship and crossword verifiers in `scripts/` |
 
-## Parent UI routes
+## How it works
+
+1. **Setup** (`/app/setup`). The parent signs in with Google, names the kid, picks an
+   age band and interests, and gets a starter page. Modules are packed into cards on
+   a two-column Letter sheet. The parent then picks delivery (email or in the app),
+   a delivery time and a timezone.
+2. **Customize** (`/app/modules`). Each card holds one or more modules (½, 1× or 2×
+   size, in either column). A card with several modules rotates them daily
+   (`in_order`) or picks one at random. Every puzzle module has a difficulty dial (1–20).
+3. **Daily delivery.** Vercel cron hits `/api/cron/send` every 5 minutes. It finds
+   every dispatch whose local delivery hour has passed and that hasn't gone out
+   today, then fans each one out to `/api/cron/send-one`. That route renders the
+   page, makes a PDF with headless Chromium, and emails it through Resend.
+   "In the app" dispatches are prepared but not emailed.
+4. **Answers.** The printed QR links to `/answers/<token>`, a public answer key
+   (plus full news stories) that works without signing in.
+
+### Free daily editions
+
+These are shared, no-account editions by age (and optionally city), emailed every
+morning to anyone who signs up at `/free` and confirms their address. They are off
+until `FREE_EDITIONS_ENABLED` is set. The same cron sends them. The printed upgrade
+QR goes to `/start/<edition>`, which redirects to setup. Editions are managed in
+**Admin → Free editions**.
+
+### Billing
+
+There is one plan: up to 5 kids, monthly or yearly (see `src/lib/plans.ts`). It
+starts with a 30-day free trial and no card. Stripe Checkout and the Customer
+Portal live under `/api/billing/*`. Webhooks go to `/api/billing/webhook`. Access
+codes (`BOX-XXXX-XXXX`) are created in Admin and redeemed at `/app/billing`.
+`/api/cron/trial-reminders` emails trial-ending notices daily.
+
+### Admin console
+
+The console is at `/admin`. Access is by an allow-listed Google account
+(`ADMIN_EMAILS`) or by an optional password login (`ADMIN_PASSWORD`, 16 characters
+minimum). Tabs: Metrics, Accounts, Codes & plans, Modules (visibility and samples),
+Usage, Marketing, Support, Free editions.
+
+### MCP connector
+
+`/mcp` is a stateless, streamable-HTTP MCP server, so an AI assistant can build
+and fetch pages for the signed-in user. Tools include `list_modules`, `build_page`,
+`update_page`, `get_todays_page`, `email_todays_page` and `make_booklet`. It uses a
+small OAuth 2.1 + PKCE server (`/oauth/*`, `/.well-known/oauth-*`) on top of Google
+sign-in. `MCP_REQUIRE_PLAN=1` puts the write tools behind an active plan.
+
+## Routes
 
 | Path | What |
 |------|------|
-| `/` | Marketing home |
-| `/app` | Dashboard — live strip/letter preview, **Generate new strip**, recent preview history, **Print now** |
-| `/app/setup` | Create a kid (name + age band + paper size + starter modules) |
-| `/app/modules` | **Paper size** → fixed **slots**; add modules into slots; in-order / random when a slot has 2+ |
-| `/app/settings` | Timezone / print time, weather, watchlist, calendar; tier stub (`modulePoolLimit`) |
+| `/` | Landing page |
+| `/about`, `/faq`, `/modules`, `/modules/[id]`, `/supplies`, `/privacy`, `/terms` | Public pages (in the sitemap) |
+| `/free`, `/free/*` | Free-edition signup, confirm, switch, unsubscribe |
+| `/app` | Dashboard: today's page preview, print now, reshuffle, recent runs |
+| `/app/setup` | New-kid setup flow |
+| `/app/modules` | Card/module editor |
+| `/app/settings` | Delivery time, timezone, weather location, watchlist, calendar (paused) |
+| `/app/billing`, `/app/booklet` | Plan and codes; printable multi-page puzzle booklet |
+| `/answers/[token]` | Public answer key behind the QR |
+| `/admin/*` | Admin console |
+| `/setup`, `/dashboard`, `/settings`, `/start/[edition]` | Legacy and printed-link redirects; keep these |
 
-Aliases that redirect: `/dashboard` → `/app`, `/setup` → `/app/setup`, `/modules` → `/app/modules`, `/settings` → `/app/settings`.
+Key APIs:
 
-### Paper size → slots (per kid)
+- `/api/render?kid=…|token=…&format=html|print|pdf|json` renders one day's page.
+  `print` is the Letter HTML and `pdf` is the Chromium PDF.
+- `/api/print-jobs/{preview,print-now,reshuffle}` generate today's page for the app.
+- `/api/store` reads and writes the signed-in user's state.
+- `/api/runs/*` is the dispatch history (view, PDF, re-email).
+- `/api/cron/{send,send-one,news,history,trial-reminders}` are the crons; they need `CRON_SECRET`.
+- `/api/support` is the Claude-backed support chat. `/api/track` is the page-view beacon.
 
-**`paperSize` and `slots` live on each kid** (not global kitchen settings). Kitchen `settings.paperSize` is only the default for newly created kids.
+Crons (`vercel.json`): `send` every 5 min, `news` hourly at :30, `history` daily
+06:10 UTC, `trial-reminders` daily 14:00 UTC.
 
-| Paper size | Slots | Preview |
-|------------|-------|---------|
-| `strip58` | **4** | Classic ~384px thermal strip |
-| `letter` | **7** | Wider ~612px letter-ish page (2-column body) |
+## Data
 
-Flow on `/app/modules`:
+All app state is a JSON blob per user, stored in one Supabase key/value table:
 
-1. Choose paper size → slot count updates
-2. Select a slot → click modules in the library to add
-3. If a slot has **2+** modules, pick mode **in order** or **random**
-4. Each generate / print resolves **one** module per non-empty slot from that mode
-
-Empty slots are skipped at generate time; save requires at least one filled slot.
-
-### Slot resolution
-
-- **0 modules** → skip
-- **1 module** (or mode `single`) → that module
-- **many + `in_order`** → `moduleIds[cursor % length]`; cursor advances after each successful **Generate** / **Print now** (persisted in `store.json`)
-- **many + `random`** → seeded RNG from `date + kid first name + nonce + slotId` (reshuffle changes outcome)
-
-Legacy flat `kid.modules: ModuleId[]` is still written (unique pool across slots) and migrated into slots on read if `slots` is missing.
-
-### Generate new strip
-
-On `/app`, **Generate new strip** bumps the per-kid **nonce**, regenerates the preview (random slots reshuffle; in-order slots use the current cursor then advance), and keeps the last **3–5** previews for comparison. **Print now** saves a job using the **current** seed and slot picks, then advances in-order cursors. **Refresh preview** reloads without bumping the seed or cursors.
-
-### Subscription / pool limit (stub only)
-
-`settings.modulePoolLimit: number | null` — `null` unlocks all first-party modules (MVP). Later tiers can cap how many unique modules sit in a kid’s pool. **No Stripe / payments** in this build. Settings shows a short note.
-
-## Firmware / print-job contract
-
-The parent UI is not required for printing. Later firmware (ESP32 + Oreilet 58mm) can HTTP-fetch today’s strip.
-
-| URL | What |
-|-----|------|
-| `GET /api/render?kid=<id>` | HTML of today’s strip (default `format=html`) |
-| `GET /api/render?kid=<id>&format=png` | PNG preview (strip width today) |
-| `GET /api/render?kid=<id>&format=json` | Structured `PrintJob` (sections + meta; no HTML) |
-| `GET /strip/<id>` | Same HTML strip in a page (iframe preview) |
-| `GET /api/print-jobs/preview` | Generate for the **active** kid (no persist; no cursor advance) |
-| `POST /api/print-jobs/reshuffle` | Bump nonce + preview + advance in-order cursors |
-| `POST /api/print-jobs/print-now` | Generate + save queued job + advance in-order cursors |
-| `GET /api/print-jobs/latest` | Last queued job for the active kid |
-| `GET` / `PUT /api/store` | Read / patch JSON store |
-| `GET /api/weather` | Open-Meteo snapshot (falls back to mock offline) |
-
-**Query params for `/api/render`**
-
-- `kid` (required) — profile id, e.g. `demo-sam`
-- `date` (optional) — `YYYY-MM-DD`. Default: today in the kid’s timezone
-- `format` (optional) — `html` \| `png` \| `json`
-
-Example: `/api/render?kid=demo-sam&date=2026-09-16&format=png`
-
-No ESC/POS yet. No talk to a real printer. HTML/PNG/JSON is the handoff.
-
-## Modules (deterministic content)
-
-Content is seeded by **date + kid first name + nonce**. Same inputs → same strip. Bumping the nonce (Generate new strip) reshuffles without changing the day. Multi-module slots add another layer of pick resolution (above).
-
-### Play / puzzles
-
-| Module | Notes |
-|--------|--------|
-| Maze | Perfect maze. A parent sets how tricky with the difficulty dial. |
-| **Word Find** | Tiny word-search (6×6–8×8) that fits 58mm |
-| **Connect the Dots** | Funny numbered dots + silly caption (SVG) |
-| Riddle | Question + answer on the strip (think first) |
-| Number Puzzle | 4×4 / 6×6 / easy 9×9; parent key on-screen only |
-
-### Words & language
-
-| Module | Notes |
-|--------|--------|
-| Word of the Day | Age-banded definition + example |
-| **Poem of the Day** | Short printable poem |
-| Breakfast Joke | Age-banded groaners; kid-safe, no mean stuff |
-| Spanish Word | Spanish + phonetic + English + try-it line |
-
-### Curious facts
-
-| Module | Notes |
-|--------|--------|
-| This Day in History | Kid-appropriate local catalog |
-| Fun Fact | Curated sample copy |
-
-### Kid-friendly news (static banks, not live scrapes)
-
-Wonder + discovery tone. No violence / politics anxiety. There is no hometown or city news.
-
-| Module | Notes |
-|--------|--------|
-| World News | Animals, space, discoveries |
-| National News | Parks, science fairs, kindness |
-| Tech News | Robots, code, gadgets |
-| Gamer News | Games, makers, fair play |
-
-### Today’s world
-
-| Module | Notes |
-|--------|--------|
-| Weather | Open-Meteo + Zippopotam (no API key); mock if offline |
-| Stock Watchlist | **Mocked** prices — not live market data |
-| Calendar | Local events you edit in Settings |
-
-### Create
-
-| Module | Notes |
-|--------|--------|
-| Tiny Doodle | 30-second drawing prompt for the strip margin |
-| Would You Rather | Two choices + a tiny debate nudge |
-
-Demo kid (`data/store.sample.json`): strip58 with four slots — word · joke/riddle (in order) · doodle/wyr/poem (random) · maze/spanish (in order).
-
-### Marketplace (coming soon — not built)
-
-Space Week, Scorecard, Gratitude Note, Tongue Twister — shown in the modules UI as “coming soon.” First-party modules above are **not** duplicated here. No payments or pack install yet.
-
-## Persistence
-
-- Runtime store: `data/store.json` (gitignored)
-- Seed / sample: `data/store.sample.json` (committed)
-- No env vars required
-
-### Store shape (slots)
-
-```ts
-kid.paperSize: "strip58" | "letter"
-kid.slots: Array<{
-  id: string
-  moduleIds: ModuleId[]
-  mode: "single" | "in_order" | "random"
-  cursor?: number  // in_order only
-}>
-settings.modulePoolLimit: number | null  // null = all unlocked
+```
+botb_state(user_key text primary key, state jsonb, updated_at timestamptz)
 ```
 
-## Stack
+Keys are `user:<email>` for accounts and `demo` for signed-out visitors. Other keys
+hold side payloads (answer keys `answers:*`, delivery tokens, OAuth `oauth:*`,
+free-edition data). Analytics events go to `botb_events`. Schemas are in `db/*.sql`;
+run them once in the Supabase SQL editor. The server talks to Supabase over REST
+with the service-role key.
 
-Next.js (App Router) · TypeScript · Tailwind CSS · local JSON store
+With no `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`, the file backend is used:
+`data/users/*.json` locally, or the OS temp dir on Vercel, which does not persist.
 
-## What’s not in this MVP
+Code map: `src/lib/generateStrip.ts` builds a day's page from the kid's cards.
+`src/lib/printHtml.ts` is the Letter print/PDF HTML. `src/lib/puzzles/*` and
+`src/lib/content/*` are the generators and content banks. `src/lib/news/*` is the
+news pipeline. `src/lib/free/*` is free editions. `src/lib/mcp/*` is the connector.
 
-- Auth / OAuth / Stripe
-- Real thermal printer / ESP32 firmware / ESC/POS
-- Scheduled cloud print worker
-- Live stock quotes
-- Marketplace packs / payments / AI review pipeline
+## Env vars
 
-## License
+Names only. Set them in `.env.local` and in Vercel.
 
-Private prototype — dad + kid project.
+| Area | Vars |
+|------|------|
+| Auth | `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` |
+| Storage | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` |
+| Email | `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_SITE_URL` |
+| Cron | `CRON_SECRET` |
+| PDF | `PUPPETEER_EXECUTABLE_PATH` (local Chrome; on Vercel `@sparticuz/chromium` is used) |
+| Billing | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID_KIDS5_MONTH`, `STRIPE_PRICE_ID_KIDS5_YEAR`, `BILLING_GRACE_UNTIL`, `BILLING_TRIAL_REMINDER_EMAIL` |
+| Free editions | `FREE_EDITIONS_ENABLED`, `FREE_EDITION_TOKEN_SECRET`, `FREE_EDITION_MAILING_ADDRESS` |
+| Admin / support | `ADMIN_EMAILS`, `ADMIN_PASSWORD`, `SUPPORT_NOTIFY_EMAIL` |
+| Content | `ANTHROPIC_API_KEY` (news rewrites, support chat), `SPORTSDB_KEY`, `AMAZON_TAG` (supplies links) |
+| MCP | `BOTB_SITE_URL`, `MCP_REQUIRE_PLAN` |
 
-## Credits
+## Notes
 
-All animal line art is from [OpenMoji](https://openmoji.org), © OpenMoji contributors, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See `src/lib/puzzles/animal-art.ts`.
+- Google sign-in asks only for basic scopes. Calendar sync is paused (see
+  `src/auth.ts`), so the Calendar module is dormant.
+- Everything prints black-on-white, which suits inkjet, laser and Letter-size
+  thermal printers. `/supplies` covers printer options.

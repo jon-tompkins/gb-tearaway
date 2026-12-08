@@ -6,7 +6,7 @@ import type {
   StripSection,
   WeatherSnapshot,
 } from "./types";
-import { LETTER_WIDTH_PX, STRIP_DPI, STRIP_WIDTH_PX } from "./types";
+import { LETTER_WIDTH_PX, STRIP_DPI } from "./types";
 import { dateISOInZone, formatStripDate, formatTime12 } from "./dates";
 import { mulberry32, pick, stripSeed, uid } from "./rng";
 import { pickWord } from "./content/words";
@@ -98,7 +98,7 @@ export function generateStrip(
   const { weekday, dateLabel } = formatStripDate(date);
 
   const kidNorm = ensureKidSlots(kid);
-  const paperSize = kidNorm.paperSize;
+  const paperSize = "letter" as const;
   const { moduleIds: activeModules, resolved } = resolveActiveModules(kidNorm.slots, {
     dateISO: date,
     kidFirstName: firstName,
@@ -121,8 +121,9 @@ export function generateStrip(
     return effectiveDifficulty(r.moduleId, raw);
   });
 
-  const paperWidthMm = paperSize === "letter" ? 216 : 58;
-  const widthPx = paperSize === "letter" ? LETTER_WIDTH_PX : STRIP_WIDTH_PX;
+  // Every page is US Letter (ensureKidSlots normalises any legacy paper size).
+  const paperWidthMm = 216;
+  const widthPx = LETTER_WIDTH_PX;
 
   const sections: StripSection[] = [];
 
@@ -292,7 +293,7 @@ export function generateStrip(
     if (moduleId === "maze") {
       // A Letter 1× card is wide and short, so stretching a tall maze into it
       // squashes the cells; print a square maze there instead.
-      const square = paperSize === "letter" && cardSize === "full";
+      const square = cardSize === "full";
       const maze = generateMaze((seed ^ 0x4d41) >>> 0, band, difficulty, { square });
       const svg = mazeToSvg(maze, { showPath: false });
       sections.push({

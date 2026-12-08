@@ -10,6 +10,7 @@ import {
   applyKeep,
   applySwitch,
   applyUnsubscribe,
+  confirmIsStale,
   normalizeEmail,
   type FreeSubscriber,
 } from "./subscriber";
@@ -64,7 +65,7 @@ export async function startFreeSignup(emailRaw: string, edition: FreeEdition): P
 export async function confirmFreeSignup(
   token: string,
   ip: string,
-): Promise<{ status: "ok"; editionId: string } | { status: "invalid" }> {
+): Promise<{ status: "ok"; editionId: string } | { status: "invalid" } | { status: "unsubscribed" }> {
   const runtime = await freeRuntime();
   if (!runtime.active) return { status: "invalid" };
   const secret = freeTokenSecret();
@@ -75,6 +76,8 @@ export async function confirmFreeSignup(
   if (!edition?.live || edition.archived) return { status: "invalid" };
   const sub = await loadSubscriber(payload.s);
   if (!sub) return { status: "invalid" };
+  // A link from before an unsubscribe must not re-subscribe anyone.
+  if (confirmIsStale(sub, payload.iat)) return { status: "unsubscribed" };
   const at = new Date().toISOString();
   const next = applyConfirm(sub, edition.id, at, hashIp(ip, secret));
   await saveSubscriber(next.subscriber);

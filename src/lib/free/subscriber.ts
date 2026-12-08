@@ -106,6 +106,20 @@ export function planFreeSends(args: {
   return { outcome: "ok", jobs, dueCount };
 }
 
+/**
+ * A confirm link minted before the subscriber unsubscribed must not
+ * re-subscribe them (72h replay). Legacy tokens without `iat` are refused
+ * for unsubscribed subscribers. A fresh signup mints a newer link.
+ */
+export function confirmIsStale(sub: FreeSubscriber, iat: number | undefined): boolean {
+  if (sub.status !== "unsubscribed") return false;
+  if (typeof iat !== "number" || !Number.isFinite(iat)) return true;
+  const unsubAt = sub.unsubscribedAt ? Date.parse(sub.unsubscribedAt) : NaN;
+  // Unsubscribed with no recorded time: we can't prove the link is newer.
+  if (!Number.isFinite(unsubAt)) return true;
+  return unsubAt > iat;
+}
+
 export function applyConfirm(
   sub: FreeSubscriber,
   editionId: string,

@@ -43,8 +43,16 @@ export function joinNames(names: string[]): string {
 export function familyEmailHtml(opts: {
   kids: Array<{ name: string; openUrl: string }>;
   dateLabel: string;
+  /** Which PDFs made it onto the email. Defaults to "all". */
+  pdfs?: "all" | "some" | "none";
 }): string {
   const { kids, dateLabel } = opts;
+  const pdfLine =
+    opts.pdfs === "none"
+      ? "We couldn&rsquo;t attach the PDFs today &mdash; tap a button above for a print-ready page."
+      : opts.pdfs === "some"
+        ? "Some papers couldn&rsquo;t be attached as PDFs today &mdash; tap a button above for a print-ready page."
+        : "Each paper is attached as a PDF, or tap a button for a print-ready page.";
   const buttons = kids
     .map(
       (k) => `<tr><td align="center" style="padding:8px 0">
@@ -67,7 +75,7 @@ export function familyEmailHtml(opts: {
         </td></tr>
         ${buttons}
         <tr><td align="center" style="padding-top:10px;font-size:12px;color:#8a7d63;line-height:1.5">
-          Each paper is attached as a PDF, or tap a button for a print-ready page.<br/>
+          ${pdfLine}<br/>
           Kids get paper only. Scan the QR on the page for answers.
         </td></tr>
       </table>
@@ -82,8 +90,14 @@ export function dispatchEmailHtml(opts: {
   kidName: string;
   dateLabel: string;
   openUrl: string;
+  /** False when the PDF couldn't be rendered: the email says so and points at the link. Defaults to true. */
+  pdfAttached?: boolean;
 }): string {
   const { kidName, dateLabel, openUrl } = opts;
+  const pdfLine =
+    opts.pdfAttached === false
+      ? "We couldn&rsquo;t attach the PDF today &mdash; tap the button above for a print-ready page."
+      : "Today&rsquo;s paper is attached as a PDF — or tap above for a print-ready page.";
   return `<!DOCTYPE html><html><body style="margin:0;background:#f4eee3;font-family:Georgia,'Times New Roman',serif;color:#1c1915">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4eee3;padding:28px 16px">
     <tr><td align="center">
@@ -102,7 +116,7 @@ export function dispatchEmailHtml(opts: {
           </a>
         </td></tr>
         <tr><td align="center" style="padding-top:10px;font-size:12px;color:#8a7d63;line-height:1.5">
-          Today&rsquo;s paper is attached as a PDF — or tap above for a print-ready page.<br/>
+          ${pdfLine}<br/>
           Kids get paper only. Scan the QR on the page for answers.
         </td></tr>
       </table>

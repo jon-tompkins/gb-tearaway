@@ -1,4 +1,4 @@
-import { hashString } from "./rng";
+import { legacyLinkToken, signedLinkToken } from "./linkToken";
 import { loadPayload, savePayload } from "./persist";
 
 /** What a delivery token resolves to — enough to re-render the dispatch publicly. */
@@ -8,9 +8,17 @@ export interface DispatchRef {
   date: string; // YYYY-MM-DD
 }
 
-/** Stable token for a user's dispatch on a given day (reused across re-sends). */
+/** Stable, unguessable token for a user's dispatch on a given day (reused across re-sends). */
 export function dispatchToken(userKey: string, kidId: string, date: string): string {
-  return (hashString(`${userKey}|${kidId}|${date}|dispatch`) >>> 0).toString(36);
+  return signedLinkToken(`${userKey}|${kidId}|${date}|dispatch`);
+}
+
+/**
+ * The old guessable formula. Only for listing runs created before signed tokens
+ * (their refs are stored under this token) — never for minting new links.
+ */
+export function legacyDispatchToken(userKey: string, kidId: string, date: string): string {
+  return legacyLinkToken(`${userKey}|${kidId}|${date}|dispatch`);
 }
 
 export async function saveDispatchRef(ref: DispatchRef): Promise<string> {

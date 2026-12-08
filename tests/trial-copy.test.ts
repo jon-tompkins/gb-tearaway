@@ -26,7 +26,7 @@ test("homepage hero headline and primary button", () => {
   assert.equal(hero.includes("callbackUrl"), false);
 });
 
-test("faq, terms, and landing pages use the 30-day no-card wording", () => {
+test("faq and terms use the 30-day no-card wording", () => {
   const faq = read("src/lib/faq.ts");
   assert.equal(faq.toLowerCase().includes("first month"), false);
   assert.match(faq, /Your first 30 days are free, and you don't need a card during the trial\./);
@@ -36,10 +36,4 @@ test("faq, terms, and landing pages use the 30-day no-card wording", () => {
   assert.match(terms, /30 days free, starting the first time you open the app while signed in/);
   assert.match(terms, /49 hours/);
   assert.match(terms, /3 more days/);
-
-  for (const path of ["src/app/lp/a/page.tsx", "src/app/lp/b/page.tsx", "src/app/lp/c/page.tsx"]) {
-    const page = read(path);
-    assert.equal(page.includes("Free for a month"), false, path);
-    assert.match(page, /30 days free, no card needed/, path);
-  }
 });

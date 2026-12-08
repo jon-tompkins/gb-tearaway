@@ -161,6 +161,11 @@ export interface KidProfile {
   deliveryMethod: DeliveryMethod;
   /** Address for email delivery — defaults to the account-holder email. */
   deliveryEmail?: string;
+  /**
+   * A requested delivery address awaiting confirmation via the emailed link.
+   * Never mailed by the cron; promoted to `deliveryEmail` once confirmed.
+   */
+  pendingDeliveryEmail?: string;
   /** Last date (YYYY-MM-DD) a delivery email went out — dedupes the cron. */
   lastEmailedDate?: string;
   /** Per-kid paper template (controls slot count). */

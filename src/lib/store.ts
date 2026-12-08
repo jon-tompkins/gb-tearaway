@@ -24,27 +24,39 @@ import {
   sanitizeModuleIds,
   sanitizeSlots,
 } from "./slots";
+import {
+  accountEmailFromKey,
+  decideDeliveryEmail,
+  normalizeEmail,
+  sendDeliveryEmailVerification,
+} from "./deliveryEmailVerify";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const SAMPLE_PATH = path.join(DATA_DIR, "store.sample.json");
 /** Shared store key for signed-out visitors (the public demo). */
 export const DEMO_KEY = "demo";
 
+/** The 58mm strip is retired: legacy "strip58" maps to "letter". */
+function livePaperSize(v: unknown): PaperSize | null {
+  if (v === "strip58") return "letter";
+  return isPaperSize(v) ? v : null;
+}
+
 function migratePaperSize(settings: Partial<AppSettings> | undefined, kid?: Partial<KidProfile>): PaperSize {
-  if (kid && isPaperSize(kid.paperSize)) return kid.paperSize;
-  if (settings && isPaperSize(settings.paperSize)) return settings.paperSize;
-  // Legacy paperWidth
+  const fromKid = livePaperSize(kid?.paperSize);
+  if (fromKid) return fromKid;
+  const fromSettings = livePaperSize(settings?.paperSize);
+  if (fromSettings) return fromSettings;
+  // Legacy paperWidth (thermal widths) -> letter
   const pw = settings?.paperWidth;
-  if (pw === "80mm" || pw === "58mm") return "strip58";
+  if (pw === "80mm" || pw === "58mm") return "letter";
   return DEFAULT_SETTINGS.paperSize;
 }
 
 export function seedKid(overrides: Partial<KidProfile> = {}): KidProfile {
   const timezone = overrides.timezone || DEFAULT_SETTINGS.timezone;
   const name = overrides.name || "Matt";
-  const paperSize = isPaperSize(overrides.paperSize)
-    ? overrides.paperSize
-    : DEFAULT_SETTINGS.paperSize;
+  const paperSize = livePaperSize(overrides.paperSize) ?? DEFAULT_SETTINGS.paperSize;
   const legacyModules = overrides.modules
     ? sanitizeModuleIds(overrides.modules)
     : [...DEFAULT_MODULES];
@@ -123,26 +135,33 @@ function blankState(rawSettings?: Partial<AppSettings> | null): AppState {
   };
 }
 
+function normalizeKid(k: KidProfile, rawSettings: Partial<AppSettings> | undefined): KidProfile {
+  const paperSize = migratePaperSize(rawSettings, k);
+  // Legacy 58mm strip kids move to letter; resize their slots to match.
+  const slots =
+    (k.paperSize as unknown) === "strip58" && Array.isArray(k.slots)
+      ? resizeSlotsForPaper(k.slots, paperSize)
+      : k.slots;
+  const seeded = seedKid({ ...k, paperSize, slots });
+  return ensureKidSlots({
+    ...seeded,
+    ...k,
+    paperSize,
+    slots: seeded.slots,
+    modules: seeded.modules,
+    watchlist: Array.isArray(k.watchlist) ? k.watchlist : [...DEFAULT_WATCHLIST],
+    sportsTeams: Array.isArray(k.sportsTeams) ? k.sportsTeams : [],
+    events: Array.isArray(k.events) ? k.events : [],
+  });
+}
+
 function normalize(raw: Partial<AppState> | null | undefined, allowEmpty = false): AppState {
   if (!raw || !Array.isArray(raw.kids) || raw.kids.length === 0) {
     return allowEmpty ? blankState(raw?.settings) : emptyState();
   }
   const settings = normalizeSettings(raw.settings);
   return {
-    kids: raw.kids.map((k) => {
-      const paperSize = migratePaperSize(raw.settings, k);
-      const seeded = seedKid({ ...k, paperSize });
-      return ensureKidSlots({
-        ...seeded,
-        ...k,
-        paperSize,
-        slots: seeded.slots,
-        modules: seeded.modules,
-        watchlist: Array.isArray(k.watchlist) ? k.watchlist : [...DEFAULT_WATCHLIST],
-        sportsTeams: Array.isArray(k.sportsTeams) ? k.sportsTeams : [],
-        events: Array.isArray(k.events) ? k.events : [],
-      });
-    }),
+    kids: raw.kids.map((k) => normalizeKid(k, raw.settings)),
     activeKidId:
       raw.activeKidId && raw.kids.some((k) => k.id === raw.activeKidId)
         ? raw.activeKidId
@@ -209,7 +228,9 @@ export async function getActiveKid(store: AppState): Promise<KidProfile | null> 
 
 export async function patchStore(
   userKey: string,
-  patch: Partial<AppState> & {
+  // No `kids`: replacing the whole array would bypass plan limits and
+  // delivery-address verification. Kids change only via createKid / kid.
+  patch: Partial<Omit<AppState, "kids">> & {
     kid?: Partial<KidProfile> & { id?: string };
     createKid?: Partial<KidProfile>;
   },
@@ -226,9 +247,13 @@ export async function patchStore(
         ...(patch.kid.name !== undefined ? { name: assertKidFirstName(patch.kid.name) } : {}),
       }
     : undefined;
-  const kidsPatch = patch.kids?.map((k) =>
-    k.name !== undefined ? { ...k, name: assertKidFirstName(k.name) } : k,
-  );
+  // Only confirmDeliveryEmail may set or promote a pending address.
+  if (createKid) delete createKid.pendingDeliveryEmail;
+  if (kidPatch) delete kidPatch.pendingDeliveryEmail;
+
+  const accountEmail = accountEmailFromKey(userKey);
+  // Verification emails to send once the write succeeds.
+  const toVerify: Array<{ kidId: string; email: string }> = [];
 
   const store = await readStore(userKey);
 
@@ -237,9 +262,19 @@ export async function patchStore(
     if (maxKids && store.kids.length >= maxKids) {
       throw new Error(`Your plan covers up to ${countNoun(maxKids)}. Switch to a bigger plan on the billing page to add more.`);
     }
-    const paperSize = isPaperSize(createKid.paperSize)
-      ? createKid.paperSize
-      : store.settings.paperSize || DEFAULT_SETTINGS.paperSize;
+    const paperSize =
+      livePaperSize(createKid.paperSize) ?? livePaperSize(store.settings.paperSize) ?? DEFAULT_SETTINGS.paperSize;
+    let pending: string | undefined;
+    if (createKid.deliveryEmail !== undefined) {
+      const d = decideDeliveryEmail({ requested: createKid.deliveryEmail, accountEmail, isNew: true });
+      if (d.kind === "clear") delete createKid.deliveryEmail;
+      else if (d.kind === "apply") createKid.deliveryEmail = d.email;
+      else {
+        pending = d.email;
+        if (d.active) createKid.deliveryEmail = d.active;
+        else delete createKid.deliveryEmail;
+      }
+    }
     const kid = seedKid({
       ...createKid,
       paperSize,
@@ -250,6 +285,10 @@ export async function patchStore(
       status: createKid.status === "active" && hasAccess ? "active" : "inactive",
       createdAt: new Date().toISOString(),
     });
+    if (pending) {
+      kid.pendingDeliveryEmail = pending;
+      toVerify.push({ kidId: kid.id, email: pending });
+    }
     store.kids.push(ensureKidSlots(kid));
     store.activeKidId = kid.id;
   }
@@ -266,11 +305,43 @@ export async function patchStore(
       if (kidPatch.status && kidPatch.status !== "active" && kidPatch.status !== "inactive") {
         delete kidPatch.status;
       }
-      const merged = { ...store.kids[idx], ...kidPatch, id: store.kids[idx].id };
+      if (kidPatch.paperSize !== undefined) {
+        const ps = livePaperSize(kidPatch.paperSize);
+        if (ps) kidPatch.paperSize = ps;
+        else delete kidPatch.paperSize;
+      }
+      const current = store.kids[idx];
+      let pendingAction: { set?: string; clear?: boolean } = {};
+      if ("deliveryEmail" in kidPatch) {
+        const d = decideDeliveryEmail({
+          requested: kidPatch.deliveryEmail,
+          accountEmail,
+          currentEmail: current.deliveryEmail,
+          isNew: false,
+        });
+        if (d.kind === "clear") {
+          kidPatch.deliveryEmail = undefined;
+          pendingAction = { clear: true };
+        } else if (d.kind === "apply") {
+          kidPatch.deliveryEmail = d.email;
+          pendingAction = { clear: true };
+        } else {
+          // Keep the active address; park the new one until confirmed.
+          delete kidPatch.deliveryEmail;
+          pendingAction = { set: d.email };
+        }
+      }
+      const merged: KidProfile = { ...current, ...kidPatch, id: current.id };
+      if (merged.deliveryEmail === undefined) delete merged.deliveryEmail;
+      if (pendingAction.clear) delete merged.pendingDeliveryEmail;
+      if (pendingAction.set) {
+        merged.pendingDeliveryEmail = pendingAction.set;
+        toVerify.push({ kidId: current.id, email: pendingAction.set });
+      }
       // If paperSize changed, resize slots
-      if (kidPatch.paperSize && kidPatch.paperSize !== store.kids[idx].paperSize) {
+      if (kidPatch.paperSize && kidPatch.paperSize !== current.paperSize) {
         merged.slots = resizeSlotsForPaper(
-          kidPatch.slots ?? store.kids[idx].slots,
+          kidPatch.slots ?? current.slots,
           kidPatch.paperSize,
         );
       }
@@ -289,11 +360,22 @@ export async function patchStore(
   }
 
   if (patch.activeKidId !== undefined) store.activeKidId = patch.activeKidId;
-  if (kidsPatch) store.kids = kidsPatch.map((k) => ensureKidSlots(k));
   if (patch.lastPrintByKid) store.lastPrintByKid = patch.lastPrintByKid;
   if (patch.nonceByKid) store.nonceByKid = patch.nonceByKid;
 
   const next = await writeStore(userKey, store);
+  // Best-effort, after the save: a mail failure must not fail the write.
+  if (accountEmail) {
+    for (const v of toVerify) {
+      const kid = next.kids.find((k) => k.id === v.kidId);
+      if (!kid || normalizeEmail(kid.pendingDeliveryEmail) !== v.email) continue;
+      try {
+        await sendDeliveryEmailVerification({ userKey, kidId: v.kidId, kidName: kid.name, email: v.email });
+      } catch (e) {
+        console.error("[delivery-email] send verification failed", e instanceof Error ? e.message : e);
+      }
+    }
+  }
   if (createKid && userKey.startsWith("user:")) {
     try {
       const { pauseFreeForUpgrade } = await import("./free/upgrade");

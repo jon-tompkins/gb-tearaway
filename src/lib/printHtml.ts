@@ -3,10 +3,9 @@ import { sectionHtml } from "./previewHtml";
 
 /**
  * Print / PDF HTML — sized in real millimetres for the physical medium, not the
- * on-screen px preview. Monochrome (thermal paper is black-on-white), with an
- * @page rule so "Save as PDF" produces a file at the exact paper size:
- *   - strip58 → 58mm wide, continuous height (`size: 58mm auto`)
- *   - letter  → US Letter with a print margin
+ * on-screen px preview. Monochrome (black-on-white), with an @page rule so
+ * "Save as PDF" produces a US Letter file. Every job renders as Letter: a legacy
+ * `paperSize` value (e.g. the retired "strip58") is ignored, never an error.
  *
  * This is the browser-native, dependency-free path (no headless Chromium in the
  * app), so it stays portable to serverless. `autoPrint` opens the print dialog
@@ -29,7 +28,6 @@ export function buildPrintHtml(
   const qrBlock = opts.qrSvg
     ? `<div class="qr"><span class="qrcap">${opts.qrLabel ?? "Scan for<br/>answers"}</span>${opts.qrSvg}</div>`
     : "";
-  const isLetter = job.paperSize === "letter";
   const header = job.sections.find((s) => s.kind === "header");
   const body = job.sections.filter(
     (s) => s.kind !== "header" && s.kind !== "footer",
@@ -40,86 +38,43 @@ export function buildPrintHtml(
       (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string,
     );
 
-  let inner: string;
-  if (isLetter) {
-    // Masthead: the big title, with a small date beneath (drop the redundant
-    // "· name · date" clutter).
-    const dateLine = header?.lines?.[2] ?? "";
-    const hdr1 = `<div class="hdr1"><div class="mast1">Back of the Box</div><div class="date1">${esc(dateLine)}</div></div>`;
-    // Two print columns. Honor the user's per-card column choice; each card fills
-    // its share of its column (half=1, full=2, double=4 flex units).
-    const colA = body.filter((s) => (s.column ?? 0) !== 1);
-    const colB = body.filter((s) => (s.column ?? 0) === 1);
-    // Shared row grid: both columns use the same number of 1fr rows (the fuller
-    // column's ½-unit total), so every card boundary — and its divider — lands
-    // on the same horizontal lines across both columns.
-    const unitsOf = (s: (typeof body)[number]) =>
-      s.size === "double" ? 4 : s.size === "half" ? 1 : 2;
-    const sum = (arr: typeof body) => arr.reduce((n, s) => n + unitsOf(s), 0);
-    const rows = Math.max(1, sum(colA), sum(colB));
-    const col = (arr: typeof body) =>
-      `<div class="col" style="grid-template-rows:repeat(${rows},minmax(0,1fr))">${arr
-        .map(sectionHtml)
-        .join("\n")}</div>`;
-    const bodyHtml = `<div class="cols">${col(colA)}${col(colB)}</div>`;
-    const upgradeBlock = opts.upgrade
-      ? `<div class="upgrade1"><a href="${esc(opts.upgrade.href)}">${esc(opts.upgrade.text)}</a></div>`
-      : "";
-    const upgradeQr = opts.upgrade?.qrSvg
-      ? `<div class="upqr">${opts.upgrade.qrSvg}<div class="upurl">${esc(opts.upgrade.printLabel ?? "")}</div></div>`
-      : "";
-    const ftr1 = `<div class="ftr1">${upgradeQr}<div class="ftr1-mid"><div class="tear1">— tear here —</div><div class="brand1">Back of the Box · backofthebox.xyz</div>${upgradeBlock}</div>${qrBlock}</div>`;
-    inner = [hdr1, bodyHtml, ftr1].join("\n");
-  } else {
-    const footer = job.sections.find((s) => s.kind === "footer");
-    inner = [
-      header ? sectionHtml(header) : "",
-      body.map(sectionHtml).join("\n"),
-      footer ? sectionHtml(footer) : "",
-      qrBlock,
-    ].join("\n");
-  }
+  // Masthead: the big title, with a small date beneath (drop the redundant
+  // "· name · date" clutter).
+  const dateLine = header?.lines?.[2] ?? "";
+  const hdr1 = `<div class="hdr1"><div class="mast1">Back of the Box</div><div class="date1">${esc(dateLine)}</div></div>`;
+  // Two print columns. Honor the user's per-card column choice; each card fills
+  // its share of its column (half=1, full=2, double=4 flex units).
+  const colA = body.filter((s) => (s.column ?? 0) !== 1);
+  const colB = body.filter((s) => (s.column ?? 0) === 1);
+  // Shared row grid: both columns use the same number of 1fr rows (the fuller
+  // column's ½-unit total), so every card boundary — and its divider — lands
+  // on the same horizontal lines across both columns.
+  const unitsOf = (s: (typeof body)[number]) =>
+    s.size === "double" ? 4 : s.size === "half" ? 1 : 2;
+  const sum = (arr: typeof body) => arr.reduce((n, s) => n + unitsOf(s), 0);
+  const rows = Math.max(1, sum(colA), sum(colB));
+  const col = (arr: typeof body) =>
+    `<div class="col" style="grid-template-rows:repeat(${rows},minmax(0,1fr))">${arr
+      .map(sectionHtml)
+      .join("\n")}</div>`;
+  const bodyHtml = `<div class="cols">${col(colA)}${col(colB)}</div>`;
+  const upgradeBlock = opts.upgrade
+    ? `<div class="upgrade1"><a href="${esc(opts.upgrade.href)}">${esc(opts.upgrade.text)}</a></div>`
+    : "";
+  const upgradeQr = opts.upgrade?.qrSvg
+    ? `<div class="upqr">${opts.upgrade.qrSvg}<div class="upurl">${esc(opts.upgrade.printLabel ?? "")}</div></div>`
+    : "";
+  const ftr1 = `<div class="ftr1">${upgradeQr}<div class="ftr1-mid"><div class="tear1">— tear here —</div><div class="brand1">Back of the Box · backofthebox.xyz</div>${upgradeBlock}</div>${qrBlock}</div>`;
+  const inner = [hdr1, bodyHtml, ftr1].join("\n");
 
-  // Letter is a valid named size. The 58mm strip is a continuous roll, so we
-  // measure the rendered height on load and inject an exact `@page{size:58mm Hmm}`
-  // (mixing a length with `auto` is invalid CSS and gets dropped → Letter fallback).
   // margin:0 suppresses the browser's own print header/footer (the page URL,
   // date, and title it injects into the margins). We reinstate a safe print
   // margin as padding inside .sheet instead.
   // Use EXPLICIT millimetre dimensions, not the `Letter` keyword: mobile Safari /
   // Brave ignore the keyword and fall back to their own page size + margins, which
   // overflows the fixed-height sheet onto a blank second page. Explicit mm + a
-  // matching sheet works cross-device (same trick the 58mm strip uses).
-  const page = isLetter
-    ? "@page{size:215.9mm 279.4mm;margin:0}"
-    : "@page{size:58mm 200mm;margin:0}";
-
-  // 58mm paper, ~3mm side margins → ~52mm printable column.
-  const stripCss = `
-  html,body{background:#fff;color:#000}
-  .sheet{width:58mm;margin:0 auto;padding:4mm 3mm 6mm;box-sizing:border-box}
-  .mast{font-family:Georgia,'Times New Roman',serif;font-weight:700;font-size:15pt;line-height:1.05;text-align:center;letter-spacing:-.01em}
-  .for{text-align:center;font-size:8pt;font-weight:700;letter-spacing:.14em;margin-top:1.5mm}
-  .meta{text-align:center;font-size:6.5pt;letter-spacing:.04em;text-transform:uppercase;margin-top:.6mm}
-  .hdr{border-bottom:2px solid #000;padding-bottom:2mm;margin-bottom:2mm}
-  .sec{border-bottom:1px dashed #000;padding:2.4mm 0}
-  .sec h3{margin:0 0 1.2mm;font-size:6.5pt;letter-spacing:.16em;text-transform:uppercase}
-  .sec p{margin:0 0 1mm;font-size:8.5pt;line-height:1.35}
-  .fig{margin-top:1.6mm;text-align:center}
-  .geo-row{display:flex;gap:2mm;align-items:center}
-  .geo-row .fig{flex:1;min-width:0}
-  .geo-row .fig svg{width:100%;height:auto}
-  .geo-loc{flex:0 0 40%;margin-top:1.6mm}
-  .geo-loc svg{width:100%;height:auto;display:block}
-  .geo-cap{font-size:5pt;font-weight:700;letter-spacing:.1em;text-transform:uppercase;margin-top:.6mm;text-align:center}
-  .ftr{text-align:center;padding-top:2mm}
-  .perf{border-top:1.5px dashed #000;margin:0 10% 1.6mm}
-  .tear{font-size:7pt;font-weight:700;letter-spacing:.24em}
-  .closer{font-size:7pt;margin:1.6mm 0 .8mm}
-  .brand{font-size:6pt;letter-spacing:.16em;text-transform:uppercase}
-  .qr{text-align:center;margin-top:2mm}
-  .qr svg{width:20mm;height:20mm}
-  .qrcap{font-size:6pt;letter-spacing:.08em;text-transform:uppercase;margin-top:.8mm}`;
+  // matching sheet works cross-device.
+  const page = "@page{size:215.9mm 279.4mm;margin:0}";
 
   let letterCss = `
   html,body{background:#fff;color:#000}
@@ -196,31 +151,21 @@ export function buildPrintHtml(
       + "\n  .ftr1 .upurl{font-size:5.5pt;line-height:1.15;margin-top:0.7mm;letter-spacing:0}";
   }
 
-  // For the strip, size the print page to the actual content height so the PDF
-  // is one continuous 58mm-wide page (no half-empty trailing page).
-  const fit = `<script>
+  // Optional one-click print dialog once the page has laid out.
+  const fit = opts.autoPrint
+    ? `<script>
     (function(){
-      var isLetter=${isLetter ? "true" : "false"}, auto=${opts.autoPrint ? "true" : "false"};
-      function go(){
-        if(!isLetter){
-          var el=document.querySelector('.sheet');
-          if(el){ var h=Math.ceil(el.getBoundingClientRect().height*25.4/96)+2;
-            var st=document.createElement('style');
-            st.textContent='@page{size:58mm '+h+'mm;margin:0}';
-            document.head.appendChild(st); }
-        }
-        if(auto) setTimeout(function(){try{window.print()}catch(e){}},250);
-      }
+      function go(){ setTimeout(function(){try{window.print()}catch(e){}},250); }
       if(document.readyState==='complete') go();
       else window.addEventListener('load',go);
     })();
-  </script>`;
+  </script>`
+    : "";
   // Crossword cards: once the real card size is known, give the grid a square
   // box, size the clues (small, capped at 8.5pt) to fit, then give the grid any
-  // space left over. Letter only (strip cards have no fixed height to fill).
+  // space left over.
   const crosswordFit = `<script>
     (function(){
-      if(!${isLetter ? "true" : "false"}) return;
       function px(v){return parseFloat(v)||0}
       function fit(){
         document.querySelectorAll('section.mod-crossword, section.mod-numbercross').forEach(function(sec){
@@ -259,7 +204,6 @@ export function buildPrintHtml(
   // the type back up (cap 11pt) so short cards aren't left half empty.
   const newsFit = `<script>
     (function(){
-      if(!${isLetter ? "true" : "false"}) return;
       function fit(){
         document.querySelectorAll('.nfit').forEach(function(box){
           var stories=[].slice.call(box.querySelectorAll('.nstory'));
@@ -297,8 +241,8 @@ export function buildPrintHtml(
   ${page}
   *{box-sizing:border-box}
   html,body{margin:0;padding:0;font-family:ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  ${isLetter ? letterCss : stripCss}
-  /* thermal is black-only: force accent strokes/fills to black */
+  ${letterCss}
+  /* print is black-only: force accent strokes/fills to black */
   .fig svg [stroke="#c45c26"]{stroke:#000}
   .fig svg [fill="#c45c26"]{fill:#000}
   .fig svg{max-width:100%;height:auto}

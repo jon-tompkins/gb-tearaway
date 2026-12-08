@@ -19,31 +19,20 @@ export function StripPreview({
   version?: number;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
-  const frameRef = useRef<HTMLIFrameElement>(null);
-  const isLetter = job?.paperSize === "letter";
-  // Design size at 96dpi: US Letter = 816×1056; 58mm strip = 219 wide (height measured).
-  const designW = isLetter ? 816 : 219;
+  // Design size at 96dpi: US Letter = 816×1056. Every page is Letter.
+  const designW = 816;
+  const naturalH = 1056;
   const [scale, setScale] = useState(0.75);
-  const [sheetH, setSheetH] = useState(isLetter ? 1056 : 520);
 
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
-    const measure = () => setScale(Math.min(el.clientWidth / designW, isLetter ? 1 : 1.7));
+    const measure = () => setScale(Math.min(el.clientWidth / designW, 1));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [designW, isLetter]);
-
-  function onLoad() {
-    try {
-      const sheet = frameRef.current?.contentDocument?.querySelector(".sheet") as HTMLElement | null;
-      if (sheet) setSheetH(sheet.getBoundingClientRect().height);
-    } catch {
-      // cross-origin (shouldn't happen, same origin) — keep the default height
-    }
-  }
+  }, []);
 
   if (!job) {
     return (
@@ -56,21 +45,18 @@ export function StripPreview({
     );
   }
 
-  const naturalH = isLetter ? 1056 : sheetH;
   const src = `/api/render?kid=${encodeURIComponent(job.kidId)}&format=print&embed=1&v=${version}`;
 
   return (
-    <div ref={wrapRef} className="mx-auto w-full" style={{ maxWidth: isLetter ? 640 : 384 }}>
+    <div ref={wrapRef} className="mx-auto w-full" style={{ maxWidth: 640 }}>
       <div
         className="relative overflow-hidden rounded shadow-sm ring-1 ring-rule/40"
         style={{ height: naturalH * scale }}
       >
         <iframe
-          ref={frameRef}
           key={`${job.kidId}:${version}`}
           src={src}
           title="Page preview"
-          onLoad={onLoad}
           scrolling="no"
           style={{
             width: designW,

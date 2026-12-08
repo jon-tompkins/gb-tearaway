@@ -1,9 +1,5 @@
-import { readFile } from "fs/promises";
-import path from "path";
-import { ImageResponse } from "next/og";
 import { NextResponse } from "next/server";
-import { StripOg } from "@/components/StripOg";
-import { buildJobForKid, estimateJobHeight } from "@/lib/serverStrip";
+import { buildJobForKid } from "@/lib/serverStrip";
 import { buildPrintHtml } from "@/lib/printHtml";
 import { readStore } from "@/lib/store";
 import { currentUserKey } from "@/lib/userKey";
@@ -21,8 +17,9 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 /**
- * Firmware / printer bridge contract:
- *   GET /api/render?kid=<id>&format=html|png|json&date=YYYY-MM-DD
+ * Render one kid's daily page:
+ *   GET /api/render?kid=<id>&format=html|print|pdf|json&date=YYYY-MM-DD
+ *   GET /api/render?token=<delivery token>&format=print|pdf   (links in the daily email)
  */
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -51,15 +48,15 @@ export async function GET(req: Request) {
         contract: {
           url: "/api/render",
           query: {
-            kid: "kid profile id (required), e.g. demo-sam",
+            kid: "kid profile id (required unless token is given)",
+            token: "delivery token from the daily email (alternative to kid)",
             date: "YYYY-MM-DD (optional; defaults to today in the kid timezone)",
-            format: "html | print | png | json (default html)",
+            format: "html | print | pdf | json (default html)",
             auto: "1 to auto-open the print dialog (print format only)",
+            embed: "1 for the bare sheet used by the in-app preview (print format only)",
           },
           related: {
-            latest: "GET /api/print-jobs/latest — last queued job for the active kid",
             preview: "GET /api/print-jobs/preview — generate without persisting",
-            stripPage: "GET /strip/<kidId> — HTML strip as a page",
           },
         },
       },
@@ -137,28 +134,6 @@ export async function GET(req: Request) {
       status: 200,
       headers: {
         "Content-Type": "text/html; charset=utf-8",
-        "Cache-Control": "no-store",
-      },
-    });
-  }
-
-  if (format === "png") {
-    const fontRegular = await readFile(
-      path.join(process.cwd(), "src/fonts/IBMPlexMono-Regular.ttf"),
-    );
-    const fontBold = await readFile(
-      path.join(process.cwd(), "src/fonts/IBMPlexMono-Bold.ttf"),
-    );
-    const height = estimateJobHeight(job);
-    return new ImageResponse(<StripOg job={job} />, {
-      width: 384,
-      height,
-      fonts: [
-        { name: "IBM Plex Mono", data: fontRegular, weight: 400, style: "normal" },
-        { name: "IBM Plex Mono", data: fontBold, weight: 700, style: "normal" },
-      ],
-      headers: {
-        "Content-Disposition": `inline; filename="back-of-the-box-${kid.id}-${job.date}.png"`,
         "Cache-Control": "no-store",
       },
     });

@@ -19,8 +19,10 @@ import {
 } from "../src/lib/free/editions";
 import { freeEditionAccess, freeEditionsEnabled, freeMailingAddress } from "../src/lib/free/flag";
 import {
+  applyConfirm,
   applyKeep,
   applyUnsubscribe,
+  confirmIsStale,
   applyUpgradeStop,
   freePdfCacheKey,
   freeSendClaimKey,
@@ -29,7 +31,8 @@ import {
   rejectSignup,
   type FreeSubscriber,
 } from "../src/lib/free/subscriber";
-import { CONFIRM_TTL_MS, LINK_TTL_MS, mintFreeToken, verifyFreeToken } from "../src/lib/free/tokens";
+import { CONFIRM_TTL_MS, LINK_TTL_MS, hashRateId, mintFreeToken, signFreeToken, verifyFreeToken } from "../src/lib/free/tokens";
+import { freeRateKey } from "../src/lib/free/ratelimit";
 
 const SECRET = "test-secret";
 const DUE = new Date("2026-11-20T11:00:00.000Z");
@@ -343,4 +346,46 @@ test("free edition copy stays inside the content denylist", () => {
   ];
   const hits = findContentViolations(pieces, terms);
   assert.deepEqual(hits, [], hits.map((h) => `${h.source}: ${h.term}`).join("\n"));
+});
+
+test("a confirm link from before an unsubscribe can't resubscribe", () => {
+  const t0 = Date.parse("2026-11-10T12:00:00.000Z");
+  const old = verifyFreeToken(mintFreeToken("confirm", { s: "fs_test", e: "generic-4-6" }, SECRET, t0), SECRET, t0 + 1, "confirm");
+  assert.equal(old?.iat, t0);
+
+  const unsub = applyUnsubscribe(sub(), new Date(t0 + 60_000).toISOString()).subscriber;
+  assert.equal(confirmIsStale(unsub, old?.iat), true);
+
+  // Legacy tokens (no iat) are refused for unsubscribed subscribers only.
+  const legacy = verifyFreeToken(
+    signFreeToken({ p: "confirm", s: "fs_test", e: "generic-4-6", exp: t0 + CONFIRM_TTL_MS }, SECRET),
+    SECRET,
+    t0 + 1,
+    "confirm",
+  );
+  assert.equal(legacy?.iat, undefined);
+  assert.equal(confirmIsStale(unsub, legacy?.iat), true);
+  assert.equal(confirmIsStale(sub({ status: "pending" }), legacy?.iat), false);
+  assert.equal(confirmIsStale(sub({ status: "confirmed" }), old?.iat), false);
+
+  // Signing up again mints a newer link, which still works.
+  const t1 = t0 + 120_000;
+  const fresh = verifyFreeToken(mintFreeToken("confirm", { s: "fs_test", e: "generic-4-6" }, SECRET, t1), SECRET, t1 + 1, "confirm");
+  assert.equal(confirmIsStale(unsub, fresh?.iat), false);
+  const confirmed = applyConfirm(unsub, "generic-4-6", new Date(t1 + 1).toISOString(), "h").subscriber;
+  assert.equal(confirmed.status, "confirmed");
+  assert.equal(confirmed.unsubscribedAt, undefined);
+});
+
+test("rate-limit keys hash the email and IP", () => {
+  const ip = "203.0.113.7";
+  const email = "parent@example.com";
+  const ipKey = freeRateKey("ip", ip, "2026-12-08", SECRET);
+  const emailKey = freeRateKey("e", email, "2026-12-08", SECRET);
+  assert.match(ipKey, /^freerl:2026-12-08:ip:[0-9a-f]{32}$/);
+  assert.match(emailKey, /^freerl:2026-12-08:e:[0-9a-f]{32}$/);
+  assert.ok(!ipKey.includes(ip) && !emailKey.includes(email) && !emailKey.includes("example"));
+  assert.equal(ipKey, freeRateKey("ip", ip, "2026-12-08", SECRET));
+  assert.notEqual(hashRateId(ip, SECRET), hashRateId(ip, "other-secret"));
+  assert.notEqual(hashRateId(ip, SECRET), hashRateId("203.0.113.8", SECRET));
 });
