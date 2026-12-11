@@ -80,7 +80,7 @@ Usage, Marketing, Support, Free editions.
 and fetch pages for the signed-in user. Tools include `list_modules`, `build_page`,
 `update_page`, `get_todays_page`, `email_todays_page` and `make_booklet`. It uses a
 small OAuth 2.1 + PKCE server (`/oauth/*`, `/.well-known/oauth-*`) on top of Google
-sign-in. `MCP_REQUIRE_PLAN=1` puts the write tools behind an active plan.
+sign-in. Free for any signed-in user: `list_free_editions` + `get_free_page` (public PDF at `/api/free/edition-pdf?edition=&date=`). Custom-page tools need an active plan (paid, trial, code or admin) unless `MCP_REQUIRE_PLAN=0`.
 
 ## Routes
 

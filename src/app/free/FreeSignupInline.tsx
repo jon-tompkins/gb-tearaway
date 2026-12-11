@@ -16,7 +16,17 @@ function sendLabel(e?: FreeEditionChoice): string {
   return `${h}:00 ${e.sendHour < 12 || e.sendHour === 24 ? "a.m." : "p.m."} ${ZONE_ABBR[e.timezone] ?? e.timezone}`;
 }
 
-export function FreeSignupInline({ editions }: { editions: FreeEditionChoice[] }) {
+export function FreeSignupInline({
+  editions,
+  label = "Or get a free daily page by email:",
+  primary = false,
+}: {
+  editions: FreeEditionChoice[];
+  /** Line above the form. */
+  label?: string;
+  /** Hero use: the Subscribe button gets the primary style. */
+  primary?: boolean;
+}) {
   const options = editions.filter((e) => !e.city);
   const [editionId, setEditionId] = useState(options[0]?.id ?? "");
   const [email, setEmail] = useState("");
@@ -57,7 +67,7 @@ export function FreeSignupInline({ editions }: { editions: FreeEditionChoice[] }
 
   return (
     <form onSubmit={onSubmit} className="mt-4 max-w-xl">
-      <p className="text-sm font-semibold text-ink">Or get a free daily page by email:</p>
+      <p className="text-sm font-semibold text-ink">{label}</p>
       <div className="mt-2 flex flex-col gap-2 sm:flex-row">
         <select
           aria-label="Age range"
@@ -85,7 +95,7 @@ export function FreeSignupInline({ editions }: { editions: FreeEditionChoice[] }
         <div className="absolute -left-[9999px] h-0 overflow-hidden" aria-hidden="true">
           <input name="hp_field" tabIndex={-1} autoComplete="off" defaultValue="" />
         </div>
-        <button type="submit" disabled={busy} className="btn-secondary whitespace-nowrap">
+        <button type="submit" disabled={busy} className={`${primary ? "btn-primary" : "btn-secondary"} whitespace-nowrap`}>
           {busy ? "Sending…" : "Subscribe"}
         </button>
       </div>

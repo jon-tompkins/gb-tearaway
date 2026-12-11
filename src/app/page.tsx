@@ -96,6 +96,8 @@ export default async function HomePage() {
         timezone: e.timezone,
       }))
     : [];
+  // FreeSignupInline only offers editions without a weather city; with none, fall back to the trial hero.
+  const freeHero = freeChoices.some((c) => !c.city);
   const hidden = new Set<string>(await getHiddenModules().catch(() => []));
   const visible = MODULE_CATALOG.filter((m) => !hidden.has(m.id));
   const starter = STARTER_MODULE_IDS.map((id) => visible.find((m) => m.id === id)).filter((m): m is ModuleMeta => !!m);
@@ -120,19 +122,50 @@ export default async function HomePage() {
             <p className="text-xs font-bold uppercase tracking-[0.22em] text-stamp">
               Morning ritual · screen-free
             </p>
-            <h1 className="mt-3 font-display text-4xl leading-[1.05] tracking-tight text-ink sm:text-5xl">
-              A page you can grow with your kid.
-            </h1>
-            <p className="mt-5 max-w-xl text-lg leading-relaxed text-ink-soft">
-              Start with Easier, Medium, or Harder, then dial each card up or down as they grow — a 1–20 control on every puzzle. Kid-safe news, checked against the source. Add your ZIP for today's weather. 30 days free, no card needed.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <GetStartedButton className="btn-primary" label="Start 30 days free" />
-              <Link href="/modules" className="btn-secondary">
-                See Modules
+            {freeHero ? (
+              <>
+                <h1 className="mt-3 font-display text-4xl leading-[1.05] tracking-tight text-ink sm:text-5xl">
+                  A free puzzle page in your inbox every morning.
+                </h1>
+                <p className="mt-5 max-w-xl text-lg leading-relaxed text-ink-soft">
+                  Just your email. Pick an age, and each morning you get a printable page: mazes, sudoku,
+                  crosswords, a word of the day, and kid-safe news checked against the source.
+                </p>
+                <div className="mt-6">
+                  <FreeSignupInline editions={freeChoices} label="Pick an age and add your email:" primary />
+                </div>
+                <div className="mt-6 flex flex-wrap items-center gap-3">
+                  <GetStartedButton
+                    className="btn-secondary"
+                    label="Want your own? Make a custom page for each kid →"
+                  />
+                </div>
+                <p className="mt-2 max-w-xl text-sm text-ink-soft">
+                  Custom pages: you pick the cards and interests, set each card&apos;s difficulty from 1 to 20, and choose
+                  the send time. 30 days free, no card.
+                </p>
+              </>
+            ) : (
+              <>
+                <h1 className="mt-3 font-display text-4xl leading-[1.05] tracking-tight text-ink sm:text-5xl">
+                  A page you can grow with your kid.
+                </h1>
+                <p className="mt-5 max-w-xl text-lg leading-relaxed text-ink-soft">
+                  Start with Easier, Medium, or Harder, then dial each card up or down as they grow — a 1–20 control on every puzzle. Kid-safe news, checked against the source. Add your ZIP for today's weather. 30 days free, no card needed.
+                </p>
+                <div className="mt-8 flex flex-wrap gap-3">
+                  <GetStartedButton className="btn-primary" label="Start 30 days free" />
+                  <Link href="/modules" className="btn-secondary">
+                    See Modules
+                  </Link>
+                </div>
+              </>
+            )}
+            <p className="mt-4 text-sm text-ink-soft">
+              <Link href="/pricing#connector" className="font-semibold text-ink underline-offset-4 hover:underline">
+                Or ask Claude or ChatGPT for today&apos;s page →
               </Link>
-            </div>
-            {freeGate.ok ? <FreeSignupInline editions={freeChoices} /> : null}
+            </p>
             <div className="mt-5">
               <p className="text-sm font-semibold text-ink">Try one first. Download today’s sample page (PDF), no sign-in:</p>
               <SampleDownload bands={AGE_BANDS} />
@@ -232,13 +265,20 @@ export default async function HomePage() {
 
       <section id="pricing" className="border-t border-rule/50">
         <div className="mx-auto max-w-3xl px-4 py-14">
-          <h2 className="font-display text-2xl text-ink sm:text-3xl">Simple pricing</h2>
+          <h2 className="font-display text-2xl text-ink sm:text-3xl">Free, or your own</h2>
           <p className="mt-2 text-ink-soft">
-            30 days free. No card needed during your trial. Pick a plan whenever you’re ready, and nothing is charged until the trial ends.
+            <strong className="text-ink">Free:</strong> a ready-made page for your kid&apos;s age, emailed every morning.
+            Just your email.{" "}
+            <strong className="text-ink">Custom:</strong> your own page for each kid, with the cards, difficulty, and
+            send time you choose, plus booklet PDFs. 30 days free, no card needed, and nothing is charged until the
+            trial ends.{" "}
+            <Link href="/pricing" className="font-semibold text-ink underline-offset-4 hover:underline">
+              Compare plans →
+            </Link>
           </p>
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
             <div className="card">
-              <h3 className="font-display text-lg text-ink">Monthly</h3>
+              <h3 className="font-display text-lg text-ink">Custom · monthly</h3>
               <p className="mt-2 font-display text-3xl text-ink">
                 ${PLANS[0].monthCents / 100}
                 <span className="text-base text-ink-soft"> / month</span>
@@ -246,7 +286,7 @@ export default async function HomePage() {
               <p className="mt-1 text-sm text-ink-soft">Up to five kids. Cancel anytime.</p>
             </div>
             <div className="card border-ink">
-              <h3 className="font-display text-lg text-ink">Yearly · best value</h3>
+              <h3 className="font-display text-lg text-ink">Custom · yearly · best value</h3>
               <p className="mt-2 font-display text-3xl text-ink">
                 ${PLANS[0].yearCents / 100}
                 <span className="text-base text-ink-soft"> / year</span>
@@ -347,7 +387,8 @@ export default async function HomePage() {
         <nav className="flex w-full max-w-full flex-wrap items-center justify-center gap-x-4 gap-y-2 sm:w-auto sm:justify-end">
           <Link href="/modules" className="hover:text-ink">Modules</Link>
           <Link href="/supplies" className="hover:text-ink">Supplies</Link>
-          <Link href="/app" className="hover:text-ink">Dashboard</Link>
+          <Link href="/pricing" className="hover:text-ink">Pricing</Link>
+          <Link href="/app"className="hover:text-ink">Dashboard</Link>
           <GetStartedButton className="whitespace-nowrap text-inherit hover:text-ink" label="Start 30 days free" signedInHref="/app/setup" />
           <Link href="/about" className="hover:text-ink">About</Link>
           <Link href="/faq" className="hover:text-ink">FAQ</Link>

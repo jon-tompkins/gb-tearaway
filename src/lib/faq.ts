@@ -9,7 +9,7 @@ export interface FaqItem {
 export const FAQ: FaqItem[] = [
   {
     q: "What does it cost?",
-    a: "Your first 30 days are free, and you don't need a card during the trial. After that it's one simple plan for up to five kids: $5 a month, or $39 a year (under $3.30 a month). Cancel anytime. Sign in with Google to save your setup and get a page every morning.",
+    a: "The ready-made daily editions are free forever: pick an age and add your email at backofthebox.xyz/free. Custom pages (your own cards, difficulty and send time) are free for 30 days, and you don't need a card during the trial. After that it's one simple plan for up to five kids: $5 a month, or $39 a year (under $3.30 a month). Cancel anytime. Sign in with Google to save your setup and get a page every morning.",
   },
   {
     q: "What do I need to print it?",
@@ -47,7 +47,7 @@ export const FAQ: FaqItem[] = [
   },
   {
     q: "Can I print a puzzle booklet for a binder?",
-    a: "Yes. The Booklet tool makes a black-and-white PDF of mazes, word finds, or color-by-number pages (up to 60), with extra margin on the binding side so you can punch holes. It includes answer pages for mazes and word finds. Printing it at home is free.",
+    a: "Yes. The Booklet tool makes a black-and-white PDF of mazes, word finds, or color-by-number pages (up to 60), with extra margin on the binding side so you can punch holes. It includes answer pages for mazes and word finds. Booklets are part of the custom plan, and printed books at cost are coming soon.",
     href: "/app/booklet",
     cta: "Make a booklet →",
   },

@@ -9,7 +9,7 @@ test("homepage no longer says first month", () => {
   assert.equal(home.toLowerCase().includes("first month"), false);
   assert.equal(home.includes("Free for a month"), false);
   assert.match(home, /30 days free, no card needed\./);
-  assert.match(home, /30 days free\. No card needed during your trial\. Pick a plan whenever you.re ready, and nothing is charged until the trial ends\./);
+  assert.match(home, /30 days free, no card needed, and nothing is charged until the/);
 });
 
 test("homepage hero headline and primary button", () => {
@@ -29,7 +29,7 @@ test("homepage hero headline and primary button", () => {
 test("faq and terms use the 30-day no-card wording", () => {
   const faq = read("src/lib/faq.ts");
   assert.equal(faq.toLowerCase().includes("first month"), false);
-  assert.match(faq, /Your first 30 days are free, and you don't need a card during the trial\./);
+  assert.match(faq, /free for 30 days, and you don't need a card during the trial\./);
 
   const terms = read("src/app/terms/page.tsx");
   assert.equal(terms.toLowerCase().includes("first month"), false);

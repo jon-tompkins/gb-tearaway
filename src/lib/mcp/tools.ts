@@ -10,10 +10,15 @@ import { packModulesIntoSlots, flattenSlotModules } from "@/lib/slots";
 import { patchStore, readStore } from "@/lib/store";
 import { DEFAULT_SETTINGS, isKidActive, type AgeBand, type DeliveryMethod, type KidProfile, type ModuleId } from "@/lib/types";
 import { getHiddenModules } from "@/lib/visibility";
+import { freeRuntime } from "@/lib/free/runtime";
+import { publicFreePdf } from "@/lib/free/publicPdf";
+import { FREE_EMAIL_PITCH, PLAN_REQUIRED_MESSAGE, PLAN_SETUP_URL, freeEditionSummaries, freePdfUrl, planGateOn } from "@/lib/mcp/free";
 
 /**
  * Tools the assistant can call. Plain words in/out; ids are stable so the model can chain calls.
- * MCP_REQUIRE_PLAN=1 gates the write tools behind an active plan (off while testing).
+ * Free for anyone signed in: today's free daily edition (list_free_editions, get_free_page) plus browsing
+ * (list_interests, list_modules, preview_card, list_pages). Custom pages (build/update/render/email/booklet)
+ * need an active plan (paid, trial, code, or admin). MCP_REQUIRE_PLAN=0 turns that gate off.
  */
 
 export interface Ctx {
@@ -42,9 +47,9 @@ class ToolError extends Error {}
 class Attach { constructor(public info: unknown, public extra: Json) {} }
 
 async function requirePlan(ctx: Ctx) {
-  if (process.env.MCP_REQUIRE_PLAN !== "1") return;
+  if (!planGateOn()) return;
   const a = await accessFor(ctx.userKey);
-  if (!a.active) throw new ToolError("This needs an active Back of the Box plan. Start one at https://www.backofthebox.xyz/app/billing");
+  if (!a.active) throw new ToolError(PLAN_REQUIRED_MESSAGE);
 }
 
 /** Tell the person a new delivery address needs a click before mail goes there. */
@@ -87,6 +92,57 @@ const deliveryOf = (v: unknown): DeliveryMethod | undefined => (v === "email" ||
 
 export const TOOLS: Tool[] = [
   {
+    name: "list_free_editions",
+    title: "List free daily editions",
+    description:
+      "The ready-made FREE daily puzzle pages anyone can print today (no plan needed), with id, ages and difficulty. Use with get_free_page.",
+    inputSchema: { type: "object", properties: {} },
+    readOnly: true,
+    run: async () => {
+      const rt = await freeRuntime();
+      if (!rt.active) return { editions: [], note: "Free editions aren't available right now." };
+      return { editions: freeEditionSummaries(rt.editions), next: "Call get_free_page with an edition id.", email_it: FREE_EMAIL_PITCH };
+    },
+  },
+  {
+    name: "get_free_page",
+    title: "Get today's free page",
+    description:
+      "START HERE. Today's FREE ready-made puzzle page (no plan needed): a public link to view/print the PDF, plus the PDF attached. " +
+      "Omit `edition` for the default (ages 7–10); see list_free_editions for others. `date` (YYYY-MM-DD) may be today or the last few days.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        edition: { type: "string", description: "Edition id from list_free_editions. Omit for the default." },
+        date: { type: "string", description: "YYYY-MM-DD in the edition's time zone. Omit for today." },
+        attach_pdf: { type: "boolean", description: "Attach the PDF file itself (default true)." },
+      },
+    },
+    readOnly: true,
+    run: async (a, ctx) => {
+      const attach = a.attach_pdf !== false;
+      const r = await publicFreePdf(str(a.edition, 60), str(a.date, 10), { render: attach });
+      if (!r.ok) throw new ToolError(r.error);
+      const link = freePdfUrl(ctx.origin, r.edition.id, r.date);
+      const info = {
+        edition: r.edition.id,
+        label: r.edition.label,
+        date: r.date,
+        timezone: r.edition.timezone,
+        pdf: link,
+        print: link,
+        ...(r.defaulted ? { other_editions: "Call list_free_editions to pick a different age or difficulty." } : {}),
+        email_it: FREE_EMAIL_PITCH,
+        want_a_custom_page: `Pages built around one person's interests are part of a plan (30 days free, no card): ${PLAN_SETUP_URL}`,
+      };
+      if (!r.pdf) return attach ? { ...info, note: "The PDF is still being made; the link will work shortly." } : info;
+      return new Attach(info, {
+        type: "resource",
+        resource: { uri: link, name: `back-of-the-box-${r.edition.id}-${r.date}.pdf`, mimeType: "application/pdf", blob: r.pdf.toString("base64") },
+      });
+    },
+  },
+  {
     name: "list_interests",
     title: "List interests and difficulty levels",
     description: "The plain-language interests (like 'Crosswords & word games') and difficulty levels you can use with build_page. Call this first when someone describes what they like.",
@@ -128,7 +184,7 @@ export const TOOLS: Tool[] = [
   {
     name: "list_pages",
     title: "List their pages",
-    description: "The person's Back of the Box pages (each is one daily page for one person), with cards, difficulty and delivery settings.",
+    description: "The person's own custom Back of the Box pages (each is one daily page for one person), with cards, difficulty and delivery settings. Empty for people without a plan: offer get_free_page.",
     inputSchema: { type: "object", properties: {} },
     readOnly: true,
     run: async (_a, ctx) => {
@@ -140,7 +196,7 @@ export const TOOLS: Tool[] = [
     name: "build_page",
     title: "Build a new page",
     description:
-      "Create a new daily page from plain-language interests (see list_interests) and/or specific card ids. Fits as many cards as the page holds and adds the weather. It is created with daily delivery OFF; call update_page with active=true only after the person agrees to start receiving it.",
+      "Plan required (custom pages are the upgrade; for a free page use get_free_page). Create a new custom daily page from plain-language interests (see list_interests) and/or specific card ids. Fits as many cards as the page holds and adds the weather. It is created with daily delivery OFF; call update_page with active=true only after the person agrees to start receiving it.",
     inputSchema: {
       type: "object",
       properties: {
@@ -192,7 +248,7 @@ export const TOOLS: Tool[] = [
   {
     name: "update_page",
     title: "Change a page",
-    description: "Change an existing page: rename, difficulty, add or remove cards, delivery time/email, or turn daily delivery on/off (active). Omit page_id to use the most recent page.",
+    description: "Plan required. Change an existing custom page: rename, difficulty, add or remove cards, delivery time/email, or turn daily delivery on/off (active). Omit page_id to use the most recent page.",
     inputSchema: {
       type: "object",
       properties: {
@@ -245,10 +301,11 @@ export const TOOLS: Tool[] = [
   {
     name: "get_todays_page",
     title: "Get today's page",
-    description: "Build today's page and return links: `view` to look at it, `print` to open the print dialog, `pdf` to download. Share these links with the person.",
+    description: "Plan required. Build today's custom page and return links: `view` to look at it, `print` to open the print dialog, `pdf` to download. Share these links with the person.",
     inputSchema: { type: "object", properties: { page_id: { type: "string" }, attach_pdf: { type: "boolean", description: "Attach the PDF file itself (default true)." } } },
     readOnly: false,
     run: async (a, ctx) => {
+      await requirePlan(ctx);
       const { store, kid } = await findKid(ctx, a.page_id);
       const date = dateISOInZone(kid.timezone || store.settings.timezone);
       const { token } = await createRun({ userKey: ctx.userKey, kidId: kid.id, date, kidName: kid.name, delivery: kid.deliveryMethod === "app" ? "app" : "email" });
@@ -264,7 +321,7 @@ export const TOOLS: Tool[] = [
   {
     name: "email_todays_page",
     title: "Email today's page",
-    description: "Email today's page (PDF attached) to the page's address. Use when the person wants it sent to them right now.",
+    description: "Plan required. Email today's custom page (PDF attached) to the page's address. Use when the person wants it sent to them right now.",
     inputSchema: { type: "object", properties: { page_id: { type: "string" } } },
     readOnly: false,
     run: async (a, ctx) => {
@@ -280,7 +337,7 @@ export const TOOLS: Tool[] = [
   {
     name: "make_booklet",
     title: "Puzzle booklet link",
-    description: "A printable multi-page puzzle booklet. Returns a link (the person opens it while signed in to Back of the Box).",
+    description: "Plan required. A printable multi-page puzzle booklet. Returns a link (the person opens it while signed in to Back of the Box).",
     inputSchema: {
       type: "object",
       properties: {
@@ -292,6 +349,7 @@ export const TOOLS: Tool[] = [
     },
     readOnly: true,
     run: async (a, ctx) => {
+      await requirePlan(ctx);
       const q = new URLSearchParams({ format: "pdf" });
       const kinds = strList(a.kinds);
       if (kinds.length) q.set("kinds", kinds.join(","));

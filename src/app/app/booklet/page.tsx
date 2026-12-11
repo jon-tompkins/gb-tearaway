@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AppShell } from "@/components/AppNav";
 
@@ -117,6 +118,12 @@ export default function BookletPage() {
             {puzzleCount} puzzles on {pages} sheets
             {answers ? ", plus answer pages" : ""}. For a booklet, print double-sided
             (flip on the long edge) and staple at the left.
+          </p>
+          <p className="text-xs text-ink-soft">
+            Want it already printed and bound?{" "}
+            <Link href="/pricing#books" className="font-semibold text-ink underline underline-offset-2">
+              Get notified when printed books launch
+            </Link>
           </p>
         </div>
         <div className="overflow-hidden rounded-xl border border-rule bg-paper">

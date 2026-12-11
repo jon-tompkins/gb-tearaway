@@ -16,6 +16,7 @@ export function HomeHeaderActions() {
       {[
         { href: "/modules", label: "Modules" },
         { href: "/supplies", label: "Supplies" },
+        { href: "/pricing", label: "Pricing" },
         { href: "/faq", label: "FAQ" },
       ].map((l) => (
         <Link

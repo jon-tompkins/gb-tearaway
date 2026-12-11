@@ -12,8 +12,11 @@ export const maxDuration = 120;
  */
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const INSTRUCTIONS =
-  "Back of the Box prints a fresh daily puzzle page (crosswords, sudoku, word finds, poems, trivia, weather) for one person. " +
-  "To help someone: ask what they enjoy, call list_interests, build_page, show them get_todays_page, then ask before turning on daily delivery (update_page active=true). " +
+  "Back of the Box prints a fresh daily puzzle page (crosswords, sudoku, word finds, poems, trivia, weather). " +
+  "Lead with the FREE page: call get_free_page (list_free_editions shows the ages/difficulty options) and share its link; anyone can get it emailed free every morning at https://www.backofthebox.xyz/free. " +
+  "Custom pages built around one person's interests are the upgrade and need a plan (30 days free, no card: https://www.backofthebox.xyz/app/setup). " +
+  "For a custom page: ask what they enjoy, call list_interests, build_page, show them get_todays_page, then ask before turning on daily delivery (update_page active=true). " +
+  "If a tool says a plan is needed, offer the free page and the setup link; don't retry. " +
   "Difficulty is about puzzle level, not age: never talk down to anyone, and never call a page 'for old people'.";
 
 type Rpc = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };

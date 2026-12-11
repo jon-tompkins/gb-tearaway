@@ -38,7 +38,11 @@ async function loadMetrics(): Promise<Record<GoalMetric, number>> {
 
 export default async function MarketingPage() {
   await requireAdmin();
-  const [values, goals] = await Promise.all([loadMetrics(), getGoals()]);
+  const [values, goals, booksWaitlist] = await Promise.all([
+    loadMetrics(),
+    getGoals(),
+    listPayloadFields("waitlist:books:", ["createdAt"], 5000),
+  ]);
   const funnel: [string, number][] = [
     ["Visitors · 7 days", values.visitors7],
     ["Accounts", values.accounts],
@@ -46,6 +50,7 @@ export default async function MarketingPage() {
     ["On email delivery", values.emailKids],
     ["Accounts emailed · 7 days", values.active7],
     ["Paying", values.paying],
+    ["Printed-books waitlist", booksWaitlist.length],
   ];
   return (
     <AppShell title="Admin">
