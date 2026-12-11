@@ -34,7 +34,7 @@ export const metadata: Metadata = {
     description: DESCRIPTION,
     url: "/",
     siteName: "Back of the Box",
-    images: [{ url: "/og.png", width: 1200, height: 630, alt: "Back of the Box — a smarter breakfast, printed on paper" }],
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "Back of the Box — a free puzzle page in your inbox every morning" }],
     type: "website",
   },
   twitter: {

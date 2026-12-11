@@ -183,6 +183,32 @@ export default async function HomePage() {
         </div>
       </section>
 
+      <section className="border-t border-rule/50">
+        <div className="mx-auto grid max-w-5xl grid-cols-1 items-center gap-8 px-4 py-14 md:grid-cols-[280px_1fr]">
+          <video
+            className="mx-auto w-full max-w-[280px] rounded-2xl border border-rule shadow-xl"
+            src="/scroll-or-pencil.mp4"
+            poster="/scroll-or-pencil.jpg"
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="metadata"
+            aria-label="Short video: a phone feed scrolling, then a printed puzzle page and a pencil"
+          />
+          <div>
+            <h2 className="font-display text-2xl text-ink sm:text-3xl">The scroll, or a pencil.</h2>
+            <p className="mt-3 max-w-xl leading-relaxed text-ink-soft">
+              Mornings go one of two ways. Back of the Box puts a fresh page on the breakfast table instead: a maze, a
+              crossword, a joke, and a little real news, all at your kid&apos;s level. It&apos;s free, and all we need is your email.
+            </p>
+            <p className="mt-4">
+              <Link href="/free" className="btn-primary">Get the free daily page</Link>
+            </p>
+          </div>
+        </div>
+      </section>
+
       <DifficultyDemo />
 
       <section id="sample" className="mx-auto max-w-6xl scroll-mt-6 px-4 py-16">
