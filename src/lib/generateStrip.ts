@@ -35,6 +35,7 @@ import { generateSequence } from "./puzzles/sequence";
 import { pickSpanish } from "./content/spanish";
 import { pickPoemForDay, poemFontPt, poemLines } from "./content/poems";
 import { isNewsModule, newsListFromPool, type LiveNewsEntry, type NewsModuleId } from "./content/news";
+import { SAMPLE_NEWS_NOTE, SAMPLE_NEWS_TITLE } from "./content/sampleNews";
 import type { LiveHistoryEntry } from "./news/history-live";
 import type { SportsTeamResult } from "./sports";
 import { teamNewsBlurb, type TeamNewsResult } from "./sportsNews";
@@ -68,8 +69,13 @@ export interface GenerateOptions {
   dateISO?: string;
   /** Live calendar events (from the parent's selected Google calendar). */
   events?: CalendarEvent[];
-  /** Today's real (kid-safe) news per feed; falls back to the static bank. */
+  /** Today's real (kid-safe) news per feed. Empty feeds print nothing on real dispatches. */
   newsByFeed?: Partial<Record<NewsModuleId, LiveNewsEntry[]>>;
+  /**
+   * Public sample page only: these feeds were filled from the stock sample bank
+   * because live news was unavailable. The card is labeled as sample content.
+   */
+  sampleNewsFeeds?: NewsModuleId[];
   /** Today's real (kid-safe) "on this day" events; falls back to the static bank. */
   historyLive?: LiveHistoryEntry[];
   /** Live favorite-team sports results (fetched by the route). */
@@ -733,17 +739,18 @@ export function generateStrip(
         if (others.length) items.push(...newsListFromPool(others, band, rng, count - items.length));
       }
       if (!items.length) continue;
+      const sampleFallback = !!opts.sampleNewsFeeds?.includes(moduleId);
       sections.push({
         id: `${moduleId}-${hashish(items[0]?.headline ?? moduleId)}`,
         moduleId,
-        title: meta.name,
+        title: sampleFallback ? SAMPLE_NEWS_TITLE : meta.name,
         kind: "text",
-        lines: [],
+        lines: sampleFallback ? [SAMPLE_NEWS_NOTE] : [],
         news: items.map((i) => {
           const blurb = [i.blurb, i.wonder].filter(Boolean).join(" ");
           return {
             headline: i.headline,
-            location: i.location,
+            location: sampleFallback ? undefined : i.location,
             blurb: cardSize === "half" ? blurb.split(/\n\s*\n/)[0] : blurb,
             url: i.source?.url,
             outlet: i.source?.outlet,

@@ -106,6 +106,7 @@ export function buildPrintHtml(
   .sec.size-double{grid-row:span 4}
   .sec:last-child{border-bottom:0}
   .sec h3{margin:0 0 1.2mm;font-size:8pt;letter-spacing:.14em;text-transform:uppercase;flex:0 0 auto}
+  .nsample-note{margin:0 0 1.2mm;font-size:6.4pt;line-height:1.25;opacity:.72;flex:0 0 auto}
   .sec p{margin:0 0 1mm;font-size:9.5pt;line-height:1.3;flex:0 0 auto}
   /* This-day-in-history: tighter so more text fits in a half card */
   .mod-history p{font-size:8pt;line-height:1.28}

@@ -1,3 +1,4 @@
+import type { LiveNewsEntry, NewsModuleId } from "./content/news";
 import { SAMPLE_NEWS } from "./content/sampleNews";
 import { buildJobForKid } from "./serverStrip";
 import { DEMO_KEY, seedKid } from "./store";
@@ -29,10 +30,14 @@ export function sampleKid(band: AgeBand) {
 }
 
 /** Same generate path as /api/sample/*. Live news wins; otherwise the sample bank fills the card. */
-export function buildSampleJob(band: AgeBand): Promise<PrintJob> {
+export function buildSampleJob(
+  band: AgeBand,
+  opts: { newsByFeed?: Partial<Record<NewsModuleId, LiveNewsEntry[]>> } = {},
+): Promise<PrintJob> {
   return buildJobForKid(sampleKid(band), {
     userKey: DEMO_KEY,
     nonce: 0,
     newsFallback: { news_world: SAMPLE_NEWS },
+    newsByFeed: opts.newsByFeed,
   });
 }
