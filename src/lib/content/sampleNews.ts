@@ -8,9 +8,17 @@ export interface SampleNewsStory {
   wonder: string;
 }
 
+/** Card heading when the public sample page prints the stock bank. */
+export const SAMPLE_NEWS_TITLE = "Sample News";
+
+/** Subtle line under the heading so fallback stories cannot pass as today's wire. */
+export const SAMPLE_NEWS_NOTE =
+  "Example story — live kid-safe news appears here in daily editions.";
+
 /**
  * Printed on the public sample page when live news is unavailable (no API key,
  * or nothing kid-safe cached). Real dispatches never fall back to these.
+ * Sample pages label the card SAMPLE NEWS and omit the city datelines.
  */
 export const SAMPLE_NEWS: SampleNewsStory[] = [
   {

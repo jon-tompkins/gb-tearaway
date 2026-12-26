@@ -30,6 +30,11 @@ export async function buildJobForKid(
      * is missing. A live feed with stories still wins for that feed.
      */
     newsFallback?: Partial<Record<NewsModuleId, LiveNewsEntry[]>>;
+    /**
+     * Skip the daily news cache and use this pool instead. Tests use this to
+     * cover the live-news sample path without a news API key.
+     */
+    newsByFeed?: Partial<Record<NewsModuleId, LiveNewsEntry[]>>;
   } = {},
 ): Promise<PrintJob> {
   const userKey = opts.userKey ?? DEMO_KEY;
@@ -54,7 +59,9 @@ export async function buildJobForKid(
           allowMock: userKey === DEMO_KEY,
         })
       : Promise.resolve(undefined),
-    gatherDailyNews(pool, { city: settings.weatherCity }),
+    opts.newsByFeed !== undefined
+      ? Promise.resolve(opts.newsByFeed)
+      : gatherDailyNews(pool, { city: settings.weatherCity }),
     gatherDailyHistory(pool, opts.dateISO ?? dateISOInZone(kid.timezone || settings.timezone)),
     pool.includes("sports") ? gatherSports(kid.sportsTeams ?? []) : Promise.resolve(undefined),
     gatherDailyExtras(pool),
@@ -63,10 +70,14 @@ export async function buildJobForKid(
   ]);
 
   let newsByFeed = liveNews;
+  const sampleNewsFeeds: NewsModuleId[] = [];
   if (opts.newsFallback) {
     const merged: Partial<Record<NewsModuleId, LiveNewsEntry[]>> = { ...opts.newsFallback };
     for (const [id, items] of Object.entries(liveNews ?? {})) {
       if (items?.length) merged[id as NewsModuleId] = items;
+    }
+    for (const id of Object.keys(opts.newsFallback) as NewsModuleId[]) {
+      if (!liveNews?.[id]?.length) sampleNewsFeeds.push(id);
     }
     newsByFeed = merged;
   }
@@ -76,6 +87,7 @@ export async function buildJobForKid(
     weather,
     dateISO: opts.dateISO,
     newsByFeed,
+    sampleNewsFeeds: sampleNewsFeeds.length ? sampleNewsFeeds : undefined,
     historyLive,
     sports,
     extras,

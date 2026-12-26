@@ -207,8 +207,12 @@ export function sectionHtml(section: StripSection): string {
       .join("");
     // Stretch stories to fill the card — 3 in a 4-slot card spread out instead
     // of leaving a gap at the bottom.
+    const sampleNote = section.lines[0]
+      ? `<p class="nsample-note" style="margin:0 0 1.2mm;font-size:6.4pt;line-height:1.25;opacity:.72;flex:0 0 auto">${esc(section.lines[0])}</p>`
+      : "";
     return `<section class="sec${sizeClass} mod-${section.moduleId}">
     <h3>${esc(section.title)}</h3>
+    ${sampleNote}
     <div class="nfit" style="flex:1;min-height:0;overflow:hidden;font-size:7.4pt;display:flex;flex-direction:column;justify-content:space-between;gap:1.6mm">${items}</div>
   </section>`;
   }
