@@ -6,9 +6,10 @@ import { dotsToSvg } from "./puzzles/dots";
 import { colorByNumberToSvg } from "./puzzles/colorbynumber";
 import { battleshipToSvg } from "./puzzles/battleship";
 import { crosswordToSvg, type CrosswordData } from "./puzzles/crossword";
+import { preparePrintText } from "./pdfText";
 
 function esc(s: string): string {
-  return s
+  return preparePrintText(s)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")

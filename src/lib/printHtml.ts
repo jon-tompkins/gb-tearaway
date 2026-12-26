@@ -1,4 +1,6 @@
 import type { PrintJob } from "./types";
+import { pdfFontFaceCss, PRINT_SANS_STACK, PRINT_SERIF_STACK } from "./pdfFonts";
+import { preparePrintText } from "./pdfText";
 import { sectionHtml } from "./previewHtml";
 
 /**
@@ -33,7 +35,7 @@ export function buildPrintHtml(
     (s) => s.kind !== "header" && s.kind !== "footer",
   );
   const esc = (s: string) =>
-    String(s ?? "").replace(
+    preparePrintText(String(s ?? "")).replace(
       /[&<>"]/g,
       (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string,
     );
@@ -86,12 +88,12 @@ export function buildPrintHtml(
      grid fr heights from flex:1). */
   .sheet{width:100%;height:279.4mm;box-sizing:border-box;padding:12mm;overflow:hidden}
   .hdr1{height:15mm;box-sizing:border-box;text-align:center;padding-bottom:1.6mm;border-bottom:1.4px solid #000}
-  .mast1{font-family:Georgia,'Times New Roman',serif;font-weight:700;font-size:18pt;line-height:1;letter-spacing:-.01em}
+  .mast1{font-family:${PRINT_SERIF_STACK};font-weight:700;font-size:18pt;line-height:1;letter-spacing:-.01em}
   .date1{font-size:7pt;letter-spacing:.06em;text-transform:uppercase;margin-top:1mm}
   .ftr1{position:relative;height:16mm;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border-top:1px solid #000;padding-top:1.4mm}
   .ftr1-mid{text-align:center}
   .ftr1 .tear1{font-size:6pt;font-weight:700;letter-spacing:.24em;text-transform:uppercase}
-  .ftr1 .brand1{font-family:Georgia,'Times New Roman',serif;font-size:8pt;font-weight:700;margin-top:.8mm}
+  .ftr1 .brand1{font-family:${PRINT_SERIF_STACK};font-size:8pt;font-weight:700;margin-top:.8mm}
   /* QR pinned to the bottom-right, caption beside it */
   .ftr1 .qr{position:absolute;right:0;bottom:1.5mm;display:flex;align-items:center;gap:1.6mm;line-height:0}
   .ftr1 .qr svg{width:11mm;height:11mm}
@@ -239,8 +241,9 @@ export function buildPrintHtml(
 <title>Back of the Box</title>
 <style>
   ${page}
+  ${pdfFontFaceCss()}
   *{box-sizing:border-box}
-  html,body{margin:0;padding:0;font-family:ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  html,body{margin:0;padding:0;font-family:${PRINT_SANS_STACK};-webkit-print-color-adjust:exact;print-color-adjust:exact}
   ${letterCss}
   /* print is black-only: force accent strokes/fills to black */
   .fig svg [stroke="#c45c26"]{stroke:#000}

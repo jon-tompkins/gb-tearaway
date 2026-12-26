@@ -9,8 +9,18 @@ const nextConfig: NextConfig = {
     // Every route that spins up headless Chromium needs the compressed binary
     // traced into its serverless bundle — otherwise executablePath() throws and
     // the PDF silently falls back to HTML / a link-only email.
-    "/api/cron/send": ["./node_modules/@sparticuz/chromium/**"],
-    "/api/render": ["./node_modules/@sparticuz/chromium/**"],
+    // fonts/** is the Noto Sans fallback that paints IPA / extended Latin.
+    "/api/cron/send": ["./node_modules/@sparticuz/chromium/**", "./fonts/**"],
+    "/api/cron/send-one": ["./node_modules/@sparticuz/chromium/**", "./fonts/**"],
+    "/api/render": ["./node_modules/@sparticuz/chromium/**", "./fonts/**"],
+    "/api/sample/[band]": ["./node_modules/@sparticuz/chromium/**", "./fonts/**"],
+    "/api/booklet": ["./node_modules/@sparticuz/chromium/**", "./fonts/**"],
+    "/api/runs/pdf": ["./node_modules/@sparticuz/chromium/**", "./fonts/**"],
+    "/api/free/edition-pdf": ["./node_modules/@sparticuz/chromium/**", "./fonts/**"],
+    "/api/admin/free-editions/preview": ["./node_modules/@sparticuz/chromium/**", "./fonts/**"],
+    "/api/admin/free-editions/test": ["./node_modules/@sparticuz/chromium/**", "./fonts/**"],
+    "/api/admin/free-editions/regenerate": ["./node_modules/@sparticuz/chromium/**", "./fonts/**"],
+    "/mcp": ["./node_modules/@sparticuz/chromium/**", "./fonts/**"],
   },
 };
 
