@@ -1,5 +1,5 @@
 import type { PrintJob } from "./types";
-import { pdfFontFaceCss, PRINT_SANS_STACK, PRINT_SERIF_STACK } from "./pdfFonts";
+import { pdfFontFaceUrlCss, PRINT_SANS_STACK, PRINT_SERIF_STACK } from "./pdfFontStacks";
 import { preparePrintText } from "./pdfText";
 import { sectionHtml } from "./previewHtml";
 
@@ -241,7 +241,7 @@ export function buildPrintHtml(
 <title>Back of the Box</title>
 <style>
   ${page}
-  ${pdfFontFaceCss()}
+  ${pdfFontFaceUrlCss()}
   *{box-sizing:border-box}
   html,body{margin:0;padding:0;font-family:${PRINT_SANS_STACK};-webkit-print-color-adjust:exact;print-color-adjust:exact}
   ${letterCss}

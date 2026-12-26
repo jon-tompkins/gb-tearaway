@@ -10,22 +10,15 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { NOTO_FALLBACK_UNICODE_RANGE } from "./pdfFontStacks";
 
-export const PDF_FALLBACK_FAMILY = "Noto Sans";
-
-/**
- * Noto Sans is first so Chromium will consult its unicode-range @font-face.
- * The face only covers IPA / extended Latin, so ordinary text still uses the
- * original monospace or Open Sans families.
- */
-export const PRINT_SANS_STACK =
-  "'Noto Sans',ui-monospace,'SFMono-Regular',Menlo,Consolas,'Open Sans',monospace";
-export const PRINT_SERIF_STACK = "'Noto Sans',Georgia,'Times New Roman',serif";
-export const PRINT_MONO_STACK = "'Noto Sans',ui-monospace,Menlo,monospace";
-
-/** Ranges Open Sans (the Sparticuz default) does not paint, but Noto Sans does. */
-export const NOTO_FALLBACK_UNICODE_RANGE =
-  "U+0180-024F,U+0250-02FF,U+1AB0-1AFF,U+1D00-1DFF,U+1E00-1EFF,U+2C60-2C7F,U+A720-A7FF,U+AB30-AB6F";
+export {
+  NOTO_FALLBACK_UNICODE_RANGE,
+  PDF_FALLBACK_FAMILY,
+  PRINT_MONO_STACK,
+  PRINT_SANS_STACK,
+  PRINT_SERIF_STACK,
+} from "./pdfFontStacks";
 
 const FONT_FILES = [
   { file: "NotoSans-Regular.ttf", weight: 400, style: "normal" },
@@ -35,22 +28,24 @@ const FONT_FILES = [
 let cachedCss: string | null = null;
 let cachedCoverage: Set<number> | null = null;
 
-function fontDirs(): string[] {
-  return [join(process.cwd(), "fonts"), join(process.cwd(), "..", "fonts")];
+function fontPath(file: (typeof FONT_FILES)[number]["file"]): string {
+  // Keep the folder literal so Turbopack traces only fonts/, not the whole repo.
+  if (file === "NotoSans-Bold.ttf") return join(process.cwd(), "public", "fonts", "NotoSans-Bold.ttf");
+  return join(process.cwd(), "public", "fonts", "NotoSans-Regular.ttf");
 }
 
 export function pdfFontPath(file: string): string | null {
-  for (const dir of fontDirs()) {
-    const path = join(dir, file);
-    if (existsSync(path)) return path;
-  }
-  return null;
+  if (file !== "NotoSans-Regular.ttf" && file !== "NotoSans-Bold.ttf") return null;
+  const path = fontPath(file);
+  return existsSync(/*turbopackIgnore: true*/ path) ? path : null;
 }
 
-function readFont(file: string): Buffer {
-  const path = pdfFontPath(file);
-  if (!path) throw new Error(`PDF fallback font is missing: fonts/${file}`);
-  return readFileSync(path);
+function readFont(file: (typeof FONT_FILES)[number]["file"]): Buffer {
+  const path = fontPath(file);
+  if (!existsSync(/*turbopackIgnore: true*/ path)) {
+    throw new Error(`PDF fallback font is missing: public/fonts/${file}`);
+  }
+  return readFileSync(/*turbopackIgnore: true*/ path);
 }
 
 /** @font-face rules with inlined Noto Sans so setContent() PDFs need no origin. */
@@ -72,8 +67,8 @@ export function installPdfFallbackFonts(): void {
   const destDir = join(tmpdir(), "fonts", "fonts", "Noto_Sans");
   mkdirSync(destDir, { recursive: true });
   for (const { file } of FONT_FILES) {
-    const src = pdfFontPath(file);
-    if (!src) continue;
+    const src = fontPath(file);
+    if (!existsSync(/*turbopackIgnore: true*/ src)) continue;
     copyFileSync(src, join(destDir, file));
   }
 }

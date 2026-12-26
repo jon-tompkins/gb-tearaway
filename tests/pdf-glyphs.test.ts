@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { inflateSync } from "node:zlib";
-import { pdfFontFaceCss, PRINT_SANS_STACK } from "../src/lib/pdfFonts";
+import { pdfFontFaceCss } from "../src/lib/pdfFonts";
+import { PRINT_SANS_STACK } from "../src/lib/pdfFontStacks";
 import { preparePrintText } from "../src/lib/pdfText";
 import { buildPrintHtml } from "../src/lib/printHtml";
 import { renderPdfFromHtml } from "../src/lib/pdf";
@@ -183,6 +184,9 @@ test("print HTML embeds Noto Sans fallback without changing Letter layout", { ti
   for (const band of BANDS) {
     const html = buildPrintHtml(withGlyphSample(await buildSampleJob(band)), {});
     assert.match(html, /@font-face\{font-family:'Noto Sans'/);
+    assert.match(html, /url\('\/fonts\/NotoSans-Regular\.ttf'\)/);
+    assert.equal(html.includes("data:font/ttf;base64,"), false, `${band} print HTML should not inline the font files`);
+    assert.ok(html.length < 200_000, `${band} print HTML stayed lean (${html.length} bytes)`);
     assert.match(html, /Noto Sans/);
     assert.ok(html.includes(PRINT_SANS_STACK), `${band} print stack should keep the original families and add Noto Sans`);
     assert.match(html, /unicode-range:U\+0180-024F/);

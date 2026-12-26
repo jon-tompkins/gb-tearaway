@@ -37,14 +37,24 @@ async function launchBrowser(): Promise<Browser> {
 
 /** Make sure @font-face fallbacks have loaded before Chromium snapshots the page. */
 async function preparePageForPdf(page: Page): Promise<void> {
-  try {
-    await page.addStyleTag({ content: pdfFontFaceCss() });
-  } catch (e) {
-    console.error("[pdf] could not inject fallback fonts:", e instanceof Error ? e.message : e);
-  }
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
+  const alreadyLoaded = await page.evaluate(() =>
+    [...document.fonts].some((face) => face.family === "Noto Sans" && face.status === "loaded"),
+  );
+  // URL renders can load /fonts/*.ttf from the print HTML. setContent cannot,
+  // so inject the inlined faces only when Noto Sans is not already available.
+  if (!alreadyLoaded) {
+    try {
+      await page.addStyleTag({ content: pdfFontFaceCss() });
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+    } catch (e) {
+      console.error("[pdf] could not inject fallback fonts:", e instanceof Error ? e.message : e);
+    }
+  }
   await page.emulateMediaType("print");
 }
 

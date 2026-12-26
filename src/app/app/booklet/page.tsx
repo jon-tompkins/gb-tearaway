@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AppShell } from "@/components/AppNav";
 
-import { ALL_PUZZLE_KINDS, PUZZLE_KINDS, perSheet, type PuzzleKind } from "@/lib/booklet";
+import { ALL_PUZZLE_KINDS, PUZZLE_KINDS, perSheet, type PuzzleKind } from "@/lib/bookletKinds";
 
 export default function BookletPage() {
   const [kinds, setKinds] = useState<PuzzleKind[]>(ALL_PUZZLE_KINDS);
